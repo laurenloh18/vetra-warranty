@@ -3,8 +3,7 @@ import { notFound } from "next/navigation";
 import { AuthenticityMark } from "@/components/AuthenticityMark";
 import { ClaimForm } from "@/components/ClaimForm";
 import { CustomerShell } from "@/components/CustomerShell";
-import { RegionChooser } from "@/components/RegionChooser";
-import { RegisterForm } from "@/components/RegisterForm";
+import { UnregisteredRegisterFlow } from "@/components/UnregisteredRegisterFlow";
 import { VerifyEmailForm } from "@/components/VerifyEmailForm";
 import { getPaddle, getRegistration } from "@/lib/paddles";
 import {
@@ -85,7 +84,7 @@ export default async function WarrantyPaddlePage({
       ? "#verify"
       : activated
         ? "#claim"
-        : "#register";
+        : undefined;
 
   const ctaLabel = revoked
     ? undefined
@@ -93,7 +92,7 @@ export default async function WarrantyPaddlePage({
       ? "Verify email"
       : activated
         ? "Submit a claim"
-        : "Register warranty (MY)";
+        : undefined;
 
   return (
     <CustomerShell>
@@ -126,44 +125,23 @@ export default async function WarrantyPaddlePage({
           ) : null}
 
           {revoked ? (
-            <p className="anim-rise-late scan-support">
-              Contact{" "}
-              <a href="mailto:support@vetrapickleball.com">
-                support@vetrapickleball.com
-              </a>{" "}
-              if you need help.
-            </p>
-          ) : null}
-
-          {revoked ? (
-            <p className="scan-serial">
-              Paddle ID <span>{paddle.id}</span>
-            </p>
+            <>
+              <p className="anim-rise-late scan-support">
+                Contact{" "}
+                <a href="mailto:support@vetrapickleball.com">
+                  support@vetrapickleball.com
+                </a>{" "}
+                if you need help.
+              </p>
+              <p className="scan-serial">
+                Paddle ID <span>{paddle.id}</span>
+              </p>
+            </>
           ) : null}
         </div>
 
         {unregistered ? (
-          <>
-            <RegionChooser />
-            <div className="scan-cta-block anim-rise-late">
-              <a href="#register" className="btn btn-solar scan-cta">
-                Register warranty (MY)
-              </a>
-              <p className="scan-serial scan-serial--under-cta">
-                Paddle ID <span>{paddle.id}</span>
-              </p>
-            </div>
-            <section id="register" className="scan-panel anim-rise-late">
-              <h2 className="font-display scan-panel__title">
-                Register warranty (MY)
-              </h2>
-              <p className="scan-panel__lede">
-                Malaysia registration: pick an authorized retailer and upload
-                your receipt. Warranty activates after email verification.
-              </p>
-              <RegisterForm paddleId={paddle.id} />
-            </section>
-          </>
+          <UnregisteredRegisterFlow paddleId={paddle.id} />
         ) : null}
 
         {!revoked && awaitingVerify ? (

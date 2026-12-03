@@ -1,6 +1,12 @@
+"use client";
+
 import { REGION_BUTTONS } from "@/lib/region-sites";
 
-export function RegionChooser() {
+export function RegionChooser({
+  onSelectMalaysia,
+}: {
+  onSelectMalaysia: () => void;
+}) {
   return (
     <section id="region" className="scan-panel anim-rise-late">
       <h2 className="font-display scan-panel__title">Choose your region</h2>
@@ -28,14 +34,15 @@ export function RegionChooser() {
               {region.label}
             </a>
           ) : (
-            <a
+            <button
               key={region.code}
+              type="button"
               role="listitem"
               className="region-btn region-btn--local"
-              href={region.href}
+              onClick={onSelectMalaysia}
             >
               {region.label}
-            </a>
+            </button>
           ),
         )}
       </div>
