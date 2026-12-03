@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { AuthenticityMark } from "@/components/AuthenticityMark";
 import { ClaimForm } from "@/components/ClaimForm";
 import { CustomerShell } from "@/components/CustomerShell";
+import { RegionChooser } from "@/components/RegionChooser";
 import { RegisterForm } from "@/components/RegisterForm";
 import { VerifyEmailForm } from "@/components/VerifyEmailForm";
 import { getPaddle, getRegistration } from "@/lib/paddles";
@@ -43,6 +44,7 @@ export default async function WarrantyPaddlePage({
     isWarrantyActive(registration.warranty_ends_at, paddle.status);
 
   const revoked = paddle.status === "revoked";
+  const unregistered = !revoked && !awaitingVerify && !activated;
   const markVariant = revoked
     ? "danger"
     : awaitingVerify
@@ -91,12 +93,12 @@ export default async function WarrantyPaddlePage({
       ? "Verify email"
       : activated
         ? "Submit a claim"
-        : "Register warranty";
+        : "Register warranty (MY)";
 
   return (
     <CustomerShell>
       <main className="scan-stage">
-        <div className="scan-hero">
+        <div className={`scan-hero${unregistered ? " scan-hero--register" : ""}`}>
           <AuthenticityMark variant={markVariant} />
           <h1 className="anim-rise-delay font-display scan-headline">
             {headline}
@@ -111,11 +113,19 @@ export default async function WarrantyPaddlePage({
               Registration received. Enter the email code to activate coverage.
             </p>
           ) : null}
-          {ctaHref && ctaLabel ? (
-            <a href={ctaHref} className="anim-rise-late btn btn-solar scan-cta">
-              {ctaLabel}
-            </a>
-          ) : (
+
+          {!unregistered && ctaHref && ctaLabel ? (
+            <>
+              <a href={ctaHref} className="anim-rise-late btn btn-solar scan-cta">
+                {ctaLabel}
+              </a>
+              <p className="scan-serial scan-serial--under-cta">
+                Paddle ID <span>{paddle.id}</span>
+              </p>
+            </>
+          ) : null}
+
+          {revoked ? (
             <p className="anim-rise-late scan-support">
               Contact{" "}
               <a href="mailto:support@vetrapickleball.com">
@@ -123,11 +133,38 @@ export default async function WarrantyPaddlePage({
               </a>{" "}
               if you need help.
             </p>
-          )}
-          <p className="scan-serial">
-            Paddle ID <span>{paddle.id}</span>
-          </p>
+          ) : null}
+
+          {revoked ? (
+            <p className="scan-serial">
+              Paddle ID <span>{paddle.id}</span>
+            </p>
+          ) : null}
         </div>
+
+        {unregistered ? (
+          <>
+            <RegionChooser />
+            <div className="scan-cta-block anim-rise-late">
+              <a href="#register" className="btn btn-solar scan-cta">
+                Register warranty (MY)
+              </a>
+              <p className="scan-serial scan-serial--under-cta">
+                Paddle ID <span>{paddle.id}</span>
+              </p>
+            </div>
+            <section id="register" className="scan-panel anim-rise-late">
+              <h2 className="font-display scan-panel__title">
+                Register warranty (MY)
+              </h2>
+              <p className="scan-panel__lede">
+                Malaysia registration: pick an authorized retailer and upload
+                your receipt. Warranty activates after email verification.
+              </p>
+              <RegisterForm paddleId={paddle.id} />
+            </section>
+          </>
+        ) : null}
 
         {!revoked && awaitingVerify ? (
           <section id="verify" className="scan-panel anim-rise-late">
@@ -180,20 +217,6 @@ export default async function WarrantyPaddlePage({
               <ClaimForm paddleId={paddle.id} />
             </section>
           </div>
-        ) : null}
-
-        {!revoked && !awaitingVerify && !activated ? (
-          <section id="register" className="scan-panel anim-rise-late">
-            <h2 className="font-display scan-panel__title">
-              Register warranty
-            </h2>
-            <p className="scan-panel__lede">
-              Choose where you bought your paddle, pick an authorized retailer,
-              and upload your receipt. Warranty activates after email
-              verification.
-            </p>
-            <RegisterForm paddleId={paddle.id} />
-          </section>
         ) : null}
 
         <p className="scan-lookup">

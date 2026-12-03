@@ -2,7 +2,6 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { COUNTRIES, type CountryCode } from "@/lib/types";
 
 type RetailerOption = {
   id: number;
@@ -11,9 +10,11 @@ type RetailerOption = {
   authorized: boolean;
 };
 
+/** Malaysia-only registration — other regions redirect via RegionChooser. */
+const REGISTER_COUNTRY = "MY" as const;
+
 export function RegisterForm({ paddleId }: { paddleId: string }) {
   const router = useRouter();
-  const [country, setCountry] = useState<CountryCode>("MY");
   const [retailers, setRetailers] = useState<RetailerOption[]>([]);
   const [retailerId, setRetailerId] = useState("");
   const [purchaseDate, setPurchaseDate] = useState("");
@@ -29,7 +30,7 @@ export function RegisterForm({ paddleId }: { paddleId: string }) {
     let cancelled = false;
     setLoadingRetailers(true);
     setRetailerId("");
-    fetch(`/api/retailers?country=${country}`)
+    fetch(`/api/retailers?country=${REGISTER_COUNTRY}`)
       .then((r) => r.json())
       .then((data: { retailers: RetailerOption[] }) => {
         if (!cancelled) setRetailers(data.retailers ?? []);
@@ -43,7 +44,7 @@ export function RegisterForm({ paddleId }: { paddleId: string }) {
     return () => {
       cancelled = true;
     };
-  }, [country]);
+  }, []);
 
   const authorizedCount = useMemo(
     () => retailers.filter((r) => r.authorized).length,
@@ -64,7 +65,7 @@ export function RegisterForm({ paddleId }: { paddleId: string }) {
     setLoading(true);
     try {
       const body = new FormData();
-      body.set("country", country);
+      body.set("country", REGISTER_COUNTRY);
       body.set("retailerId", retailerId);
       body.set("purchaseDate", purchaseDate);
       body.set("customerName", customerName);
@@ -96,22 +97,11 @@ export function RegisterForm({ paddleId }: { paddleId: string }) {
 
   return (
     <form onSubmit={onSubmit} className="anim-rise-late mt-8 space-y-5">
+      <p className="text-sm text-white/55">
+        Registering for <span className="font-semibold text-white">Malaysia</span>
+        . Bought elsewhere? Choose your region above.
+      </p>
       <div className="grid gap-5 md:grid-cols-2">
-        <div className="field">
-          <label htmlFor="country">Purchase country / region</label>
-          <select
-            id="country"
-            value={country}
-            onChange={(e) => setCountry(e.target.value as CountryCode)}
-            required
-          >
-            {COUNTRIES.map((c) => (
-              <option key={c.code} value={c.code}>
-                {c.name}
-              </option>
-            ))}
-          </select>
-        </div>
         <div className="field">
           <label htmlFor="retailer">Authorized retailer</label>
           <select
@@ -138,8 +128,7 @@ export function RegisterForm({ paddleId }: { paddleId: string }) {
           </select>
           {authorizedCount === 0 ? (
             <p className="text-sm text-warn">
-              No authorized retailers for this country yet. Choose another
-              country or contact Vetra.
+              No authorized retailers for Malaysia yet. Contact Vetra.
             </p>
           ) : null}
         </div>

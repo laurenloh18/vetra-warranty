@@ -443,6 +443,74 @@ textarea {
   font-weight: 600;
 }
 
+.scan-serial--under-cta {
+  margin-top: 0.85rem;
+  padding-top: 0;
+}
+
+.scan-hero--register {
+  min-height: auto;
+  padding-bottom: 0.25rem;
+}
+
+.scan-cta-block {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 0;
+}
+
+.scan-cta-block .scan-cta {
+  margin-top: 0;
+}
+
+.region-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.65rem;
+}
+
+@media (min-width: 420px) {
+  .region-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.region-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.85rem;
+  padding: 0.7rem 0.85rem;
+  border-radius: 0.9rem;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.04);
+  color: #fff;
+  font-size: 0.82rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-align: center;
+  text-transform: uppercase;
+  transition: background 160ms ease, border-color 160ms ease, transform 160ms ease;
+}
+
+.region-btn:hover {
+  background: rgba(255, 255, 255, 0.1);
+  border-color: rgba(255, 255, 255, 0.32);
+  transform: translateY(-1px);
+}
+
+.region-btn--local {
+  border-color: rgba(255, 90, 31, 0.55);
+  background: rgba(255, 90, 31, 0.12);
+}
+
+.region-btn--local:hover {
+  background: rgba(255, 90, 31, 0.2);
+  border-color: rgba(255, 90, 31, 0.75);
+}
+
 .scan-panel {
   padding: 1.35rem 1.2rem 1.5rem;
   border-radius: 1.35rem;
