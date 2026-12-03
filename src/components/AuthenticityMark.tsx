@@ -7,7 +7,7 @@ export function AuthenticityMark({
 }) {
   const stroke =
     variant === "success"
-      ? "var(--solar)"
+      ? "var(--authentic)"
       : variant === "pending"
         ? "var(--warn)"
         : "var(--danger)";
