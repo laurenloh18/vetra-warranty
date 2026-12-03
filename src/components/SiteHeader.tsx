@@ -1,0 +1,43 @@
+import Link from "next/link";
+
+const LOGO =
+  "https://vetrapickleball.com/cdn/shop/files/Vetra_logo_black_.ai.png?v=1757489799&width=600";
+
+export function SiteHeader({
+  tone = "light",
+}: {
+  tone?: "light" | "dark";
+}) {
+  const dark = tone === "dark";
+  return (
+    <header
+      className={`flex items-center justify-between gap-4 px-5 py-5 md:px-10 ${
+        dark ? "text-white" : "text-ink"
+      }`}
+    >
+      <Link href="/" className="flex items-center gap-3">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={LOGO}
+          alt="Vetra"
+          className={`h-9 w-auto md:h-11 ${dark ? "brightness-0 invert" : ""}`}
+        />
+        <span className="sr-only">Vetra Pickleball</span>
+      </Link>
+      <nav className="flex items-center gap-4 text-sm font-semibold tracking-wide">
+        <a
+          href="https://vetrapickleball.com"
+          className="opacity-70 transition hover:opacity-100"
+        >
+          Shop
+        </a>
+        <Link
+          href="/staff"
+          className="opacity-70 transition hover:opacity-100"
+        >
+          Staff
+        </Link>
+      </nav>
+    </header>
+  );
+}

@@ -1,0 +1,41 @@
+{
+  "source": "https://vetrapickleball.com/pages/find-a-store",
+  "fetchedAt": "2026-12-03",
+  "countries": [
+    { "code": "MY", "name": "Malaysia" },
+    { "code": "JP", "name": "Japan" },
+    { "code": "PH", "name": "Philippines" },
+    { "code": "CN", "name": "China" },
+    { "code": "HK", "name": "Hong Kong" },
+    { "code": "MO", "name": "Macau" },
+    { "code": "US", "name": "United States" }
+  ],
+  "retailers": [
+    { "name": "Mypickleball Super Store", "country": "MY", "city": "Petaling Jaya", "authorized": true },
+    { "name": "Mypickle Lifestyle Store", "country": "MY", "city": "Petaling Jaya", "authorized": true },
+    { "name": "91 Pickleball @ USJ 1 Giant", "country": "MY", "city": "Subang Jaya", "authorized": true },
+    { "name": "PXP Pickleball Club", "country": "MY", "city": "Kuala Lumpur", "authorized": true },
+    { "name": "9Pickle", "country": "MY", "city": "Shah Alam", "authorized": true },
+    { "name": "Hyprground Courtyard Kuchai Lama", "country": "MY", "city": "Kuala Lumpur", "authorized": true },
+    { "name": "Gripper Pro Shop @ Pickleball Playground", "country": "MY", "city": "Shah Alam", "authorized": true },
+    { "name": "The Kitch'n Club", "country": "MY", "city": "Petaling Jaya", "authorized": true },
+    { "name": "First Shot Pickleball", "country": "MY", "city": "Petaling Jaya", "authorized": true },
+    { "name": "DINKLAB Flagship Store", "country": "MY", "city": "Petaling Jaya", "authorized": true },
+    { "name": "Pickleplay Gear", "country": "MY", "city": "Kuala Lumpur", "authorized": true },
+    { "name": "The Pickle Parlour @ Reserve Pickle & Padel", "country": "MY", "city": "Petaling Jaya", "authorized": true },
+    { "name": "The Pickle Parlour Grand Rally", "country": "MY", "city": "Shah Alam", "authorized": true },
+    { "name": "STAR Pickleball", "country": "MY", "city": "Kuching", "authorized": true },
+    { "name": "ATP Club - Pickleball Johor Bahru", "country": "MY", "city": "Masai", "authorized": true },
+    { "name": "PickleHaus by Iconic", "country": "MY", "city": "George Town", "authorized": true },
+    { "name": "LAIS Sports", "country": "MY", "city": "Melaka", "authorized": true },
+    { "name": "Ultra Sports Center - 168 Park Mall Selayang", "country": "MY", "city": "Selayang", "authorized": true },
+    { "name": "Proformance Pickleball", "country": "MY", "city": "George Town", "authorized": true },
+    { "name": "H2 Hobby Bintulu", "country": "MY", "city": "Bintulu", "authorized": true },
+    { "name": "PicklePro Kuching", "country": "MY", "city": "Kuching", "authorized": true },
+    { "name": "Picklers Paradise Sports", "country": "MY", "city": "Sibu", "authorized": true },
+    { "name": "91 Pickleball Clubhouse (Aeon Station 18)", "country": "MY", "city": "Ipoh", "authorized": true },
+    { "name": "91 Pickleball Clubhouse (Kota Bahru)", "country": "MY", "city": "Kota Bharu", "authorized": true },
+    { "name": "Vetra Official Online", "country": "MY", "city": null, "authorized": true, "notes": "Direct from vetrapickleball.com" }
+  ],
+  "notes": "Find-a-store page currently lists Malaysia only. JP/PH/CN/HK/MO/US retailer rows are empty until Lauren provides them; country picker still shows those countries."
+}

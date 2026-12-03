@@ -1,0 +1,146 @@
+# Vetra Pickleball — Warranty NFC v1
+
+Greenfield warranty + authenticity app for NFC-enabled Vetra paddles.
+
+Public NFC URL pattern (same-domain design):
+
+```text
+https://www.vetrapickleball.com/warranty/{PADDLE_ID}
+```
+
+Until Shopify reverse-proxies `/warranty`, this app can be published with Cursor `publish-app` and Shopify can redirect or proxy to it.
+
+## Stack
+
+- Next.js App Router + TypeScript + Tailwind
+- Postgres when `DATABASE_URL` is set (Cursor publish-app database)
+- PGlite in-memory Postgres for local demo when `DATABASE_URL` is unset
+- Receipts / claim photos stored as `bytea` in the database (works in published apps)
+
+## Run locally
+
+```bash
+cd warranty-nfc
+npm install
+# Important: unset DATABASE_URL if your shell has another project's URL
+env -u DATABASE_URL npm run dev
+```
+
+Open [http://127.0.0.1:3000](http://127.0.0.1:3000).
+
+On first boot the app:
+
+1. Applies `migrations/*.sql` (PGlite locally)
+2. Seeds Malaysia retailers (+ Vetra Official Online) from `data/seed/retailers.json`
+3. Creates demo staff user
+4. Generates the first factory batch of **2,000** unique paddle IDs
+
+## Demo staff credentials (changeable)
+
+| Field    | Value                         |
+|----------|-------------------------------|
+| Email    | `lauren@vetrapickleball.com`  |
+| Password | `VetraWarranty2026!`          |
+
+Change by updating the seeded user in the database (or re-seed after clearing `staff_users`). Set `STAFF_SESSION_SECRET` in production for signed session cookies.
+
+## Customer flows
+
+- `/warranty` — manual paddle ID lookup
+- `/warranty/{id}` — NFC landing: **Genuine** + unregistered **or** already registered
+- Register: country picker (MY, JP, PH, CN, HK, MO, US) → authorized retailer → purchase date → receipt → soft auto-activate **6 months from purchase date**
+- Unauthorized retailers are **blocked**; duplicate / suspicious dates are **flagged** for staff
+- Registered paddles can submit a warranty claim on the same page
+
+## Staff flows
+
+- `/staff/login` → dashboard lookup, flagged list
+- `/staff/paddles/{id}` — registration detail, receipt view, clear flag, revoke
+- `/staff/claims` — claims queue (open / in review / approved / denied / closed)
+- `/staff/factory` — download factory CSV
+
+## Factory CSV
+
+Staff → **Factory export** → Download CSV.
+
+Columns:
+
+```text
+paddle_id,nfc_url
+```
+
+Example:
+
+```text
+VP-23456789AB,https://www.vetrapickleball.com/warranty/VP-23456789AB
+```
+
+Override the public URL base with env `PUBLIC_WARRANTY_BASE` if needed during staging.
+
+IDs use format `VP-` + 10 unambiguous characters. First batch id: `batch-2026-01`.
+
+## Shopify: map `/warranty` to this app
+
+Shopify cannot currently be configured from this workspace. Lauren should pick one of:
+
+### Option A — Reverse proxy (preferred, same domain)
+
+Keep customer-facing URLs on `www.vetrapickleball.com/warranty/*`.
+
+1. Publish this app (Cursor publish-app) and note the live host.
+2. In Shopify / CDN / hosting layer that fronts `vetrapickleball.com`, add a reverse proxy:
+   - Path: `/warranty` and `/warranty/*` (also `/api/*` used by the warranty UI, **or** proxy the whole app host under a path)
+   - Target: the published app origin
+3. Ensure `Host` / forwarded headers allow the app to generate correct absolute URLs if needed.
+4. Factory CSV already emits `https://www.vetrapickleball.com/warranty/{id}` — program NFC chips with those URLs.
+
+If the proxy only covers `/warranty` and not `/api`, configure the Next app behind a path prefix or serve API under `/warranty/api` in a follow-up. Simplest path for v1: proxy the published hostname for warranty traffic and use Shopify **URL redirects** from `/warranty/:id` → published URL while refining proxy rules.
+
+### Option B — Shopify URL redirects (fast interim)
+
+In Shopify Admin → **Online Store → Navigation / URL redirects** (or Apps that manage redirects):
+
+| From | To |
+|------|----|
+| `/warranty` | `https://{published-app-host}/warranty` |
+| `/warranty/:id` (pattern if supported) | `https://{published-app-host}/warranty/:id` |
+
+If Shopify only supports exact redirects, use an app/proxy or CDN rule for the wildcard. Temporary workaround: NFC chips can be programmed with the published app host until the proxy is live, then re-export CSV with the www URLs once Option A works.
+
+### Option C — Shopify Oxygen / Cloudflare / nginx in front
+
+If Vetra already uses Cloudflare or a reverse proxy in front of Shopify:
+
+```nginx
+location /warranty/ {
+  proxy_pass https://{published-app-host}/warranty/;
+  proxy_set_header Host {published-app-host};
+  proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+  proxy_set_header X-Forwarded-Proto $scheme;
+}
+```
+
+Also forward `/api/retailers`, `/api/warranty/`, and `/api/staff/` (staff can stay on the published host only if preferred).
+
+## Database / publish
+
+- `cursor-app.json` declares `{ "database": "postgres" }`
+- Production migrations run via `npm run build` → `node scripts/migrate.mjs`
+- Local: PGlite, no setup
+
+## Env vars
+
+| Name | Purpose |
+|------|---------|
+| `DATABASE_URL` | Postgres (set by publish-app). Leave unset locally. |
+| `DATABASE_URL_UNPOOLED` | Optional direct URL for migrations |
+| `STAFF_SESSION_SECRET` | Cookie signing secret (change in production) |
+| `PUBLIC_WARRANTY_BASE` | Defaults to `https://www.vetrapickleball.com/warranty` |
+
+## Scripts
+
+```bash
+npm run dev      # local demo (PGlite)
+npm run build    # next build + migrate
+npm run start    # production server
+```
