@@ -49,6 +49,18 @@ env -u DATABASE_URL npm run dev
 
 In production, set the same bootstrap vars (or insert staff in the database) plus a strong `STAFF_SESSION_SECRET`. Production refuses to start staff sessions if `STAFF_SESSION_SECRET` is missing.
 
+## Demo paddle IDs
+
+Stable IDs always seeded (even if the random factory batch already exists):
+
+- `VP-22SAMPLEMYA` — unregistered demo (preferred preview URL)
+- `VP-22SAMPLEMYB`
+- `VP-22MEXBBF2F`
+
+Example: `http://127.0.0.1:3000/warranty/VP-22SAMPLEMYA`
+
+Other factory IDs are random per environment and will 404 if copied from an old DB.
+
 ## Customer flows
 
 - `/warranty` — manual paddle ID lookup

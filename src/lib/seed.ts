@@ -4,7 +4,11 @@ import type { PGlite } from "@electric-sql/pglite";
 import type pg from "pg";
 import { hashPassword } from "./auth-hash";
 import { createPaddleId } from "./ids";
-import { FIRST_BATCH_ID, FIRST_BATCH_SIZE } from "./types";
+import {
+  DEMO_PADDLE_IDS,
+  FIRST_BATCH_ID,
+  FIRST_BATCH_SIZE,
+} from "./types";
 
 type SeedRetailer = {
   name: string;
@@ -101,7 +105,7 @@ export async function ensureSeeded(): Promise<void> {
       "insert into paddle_batches (id, label, size) values ($1, $2, $3)",
       [FIRST_BATCH_ID, "First production batch — Dec 2026", FIRST_BATCH_SIZE],
     );
-    const ids = new Set<string>();
+    const ids = new Set<string>(DEMO_PADDLE_IDS);
     while (ids.size < FIRST_BATCH_SIZE) {
       ids.add(createPaddleId());
     }
@@ -122,6 +126,16 @@ export async function ensureSeeded(): Promise<void> {
         params,
       );
     }
+  }
+
+  // Always ensure stable demo IDs exist (local preview + already-seeded envs).
+  for (const id of DEMO_PADDLE_IDS) {
+    await query(
+      `insert into paddles (id, batch_id)
+       values ($1, $2)
+       on conflict (id) do nothing`,
+      [id, FIRST_BATCH_ID],
+    );
   }
 }
 

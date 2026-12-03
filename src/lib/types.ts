@@ -104,3 +104,13 @@ export const PUBLIC_WARRANTY_BASE =
 
 export const FIRST_BATCH_SIZE = 2000;
 export const FIRST_BATCH_ID = "batch-2026-01";
+
+/**
+ * Stable demo / preview paddle IDs always present after seed.
+ * Factory batch IDs are otherwise random per environment.
+ */
+export const DEMO_PADDLE_IDS = [
+  "VP-22SAMPLEMYA",
+  "VP-22SAMPLEMYB",
+  "VP-22MEXBBF2F",
+] as const;
