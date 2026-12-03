@@ -1,6 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClaim } from "@/lib/paddles";
-import { checkRateLimit, clientIp } from "@/lib/rate-limit";
+import { createClaim, getRegistration } from "@/lib/paddles";
+import { consumeOwnershipCode } from "@/lib/ownership";
+import {
+  checkRateLimit,
+  clientIp,
+  normalizePaddleKey,
+} from "@/lib/rate-limit";
 import {
   looksLikeAllowedImage,
   normalizeImageMime,
@@ -8,14 +13,15 @@ import {
 
 export const dynamic = "force-dynamic";
 
-const MAX_BYTES = 8 * 1024 * 1024;
+const MAX_BYTES = 2 * 1024 * 1024;
 const WINDOW_MS = 60 * 60 * 1000;
 
 export async function POST(
   req: NextRequest,
   ctx: { params: Promise<{ id: string }> },
 ) {
-  const { id } = await ctx.params;
+  const { id: rawId } = await ctx.params;
+  const paddleId = normalizePaddleKey(rawId);
   const ip = clientIp(req);
 
   const ipLimit = checkRateLimit({
@@ -33,8 +39,8 @@ export async function POST(
     );
   }
   const paddleLimit = checkRateLimit({
-    key: `claim:paddle:${id}`,
-    limit: 10,
+    key: `claim:paddle:${paddleId}`,
+    limit: 8,
     windowMs: WINDOW_MS,
   });
   if (!paddleLimit.ok) {
@@ -52,12 +58,42 @@ export async function POST(
     const customerName = String(form.get("customerName") || "");
     const customerEmail = String(form.get("customerEmail") || "");
     const description = String(form.get("description") || "");
+    const verificationCode = String(form.get("verificationCode") || "");
     const photo = form.get("photo");
 
-    if (!customerName || !customerEmail || !description) {
+    if (!customerName || !customerEmail || !description || !verificationCode) {
       return NextResponse.json(
-        { ok: false, error: "Missing required fields." },
+        {
+          ok: false,
+          error:
+            "Name, registration email, description, and verification code are required.",
+        },
         { status: 400 },
+      );
+    }
+
+    const reg = await getRegistration(paddleId);
+    if (!reg) {
+      return NextResponse.json(
+        { ok: false, error: "Only registered paddles can submit warranty claims." },
+        { status: 400 },
+      );
+    }
+
+    const codeOk = await consumeOwnershipCode({
+      paddleId,
+      email: customerEmail,
+      purpose: "claim",
+      code: verificationCode,
+    });
+    if (!codeOk) {
+      return NextResponse.json(
+        {
+          ok: false,
+          error:
+            "Invalid or expired verification code. Request a new code with the registration email.",
+        },
+        { status: 403 },
       );
     }
 
@@ -67,7 +103,7 @@ export async function POST(
     if (photo instanceof File && photo.size > 0) {
       if (photo.size > MAX_BYTES) {
         return NextResponse.json(
-          { ok: false, error: "Photo must be under 8MB." },
+          { ok: false, error: "Photo must be under 2MB." },
           { status: 400 },
         );
       }
@@ -97,7 +133,7 @@ export async function POST(
     }
 
     const result = await createClaim({
-      paddleId: id,
+      paddleId,
       customerName,
       customerEmail,
       description,

@@ -1,6 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { registerPaddle } from "@/lib/paddles";
-import { checkRateLimit, clientIp } from "@/lib/rate-limit";
+import { issueOwnershipCode } from "@/lib/ownership";
+import {
+  checkRateLimit,
+  clientIp,
+  normalizePaddleKey,
+} from "@/lib/rate-limit";
 import {
   looksLikeAllowedImage,
   normalizeImageMime,
@@ -15,7 +20,8 @@ export async function POST(
   req: NextRequest,
   ctx: { params: Promise<{ id: string }> },
 ) {
-  const { id } = await ctx.params;
+  const { id: rawId } = await ctx.params;
+  const id = normalizePaddleKey(rawId);
   const ip = clientIp(req);
 
   const ipLimit = checkRateLimit({
@@ -116,10 +122,20 @@ export async function POST(
       });
     }
 
+    const verify = await issueOwnershipCode({
+      paddleId: id,
+      email: result.registration.customer_email,
+      purpose: "email_verify",
+      registeredEmail: result.registration.customer_email,
+    });
+
     return NextResponse.json({
       ok: true,
       flags: result.flags,
       warrantyEndsAt: result.registration.warranty_ends_at,
+      pendingVerification: true,
+      verifyDelivered: verify.ok ? verify.delivered : undefined,
+      ...(verify.ok && verify.code ? { verifyCode: verify.code } : {}),
     });
   } catch (error) {
     console.error("register error", error);

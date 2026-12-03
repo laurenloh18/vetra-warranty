@@ -176,16 +176,19 @@ export async function registerPaddle(
     (f) =>
       f !== "unauthorized_retailer" && f !== "duplicate_registration_attempt",
   );
-  const nextStatus = softFlags.length > 0 ? "flagged" : "registered";
+  // Soft auto-activate coverage dates, but require email verification
+  softFlags.push("pending_verification");
+  const reviewFlags = softFlags.filter((f) => f !== "pending_verification");
+  const nextStatus = reviewFlags.length > 0 ? "flagged" : "registered";
 
   await sql(
     `insert into registrations (
        paddle_id, country, retailer_id, purchase_date,
        customer_name, customer_email, customer_phone,
        receipt_filename, receipt_mime, receipt_data,
-       warranty_starts_at, warranty_ends_at, flags
+       warranty_starts_at, warranty_ends_at, flags, email_verified_at
      ) values (
-       $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13
+       $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,null
      )`,
     [
       paddleId,
@@ -222,6 +225,28 @@ export async function registerPaddle(
 
   const registration = await getRegistration(paddleId);
   return { ok: true, registration: registration!, flags: softFlags };
+}
+
+export async function markRegistrationEmailVerified(
+  paddleId: string,
+): Promise<boolean> {
+  const id = paddleId.toUpperCase();
+  const reg = await getRegistration(id);
+  if (!reg) return false;
+  const nextFlags = (reg.flags || []).filter((f) => f !== "pending_verification");
+  await sql(
+    `update registrations
+     set email_verified_at = coalesce(email_verified_at, now()),
+         flags = $2
+     where paddle_id = $1`,
+    [id, nextFlags],
+  );
+  await sql(
+    `insert into paddle_events (paddle_id, event_type, detail)
+     values ($1, $2, $3)`,
+    [id, "email_verified", "Registration email verified"],
+  );
+  return true;
 }
 
 export async function searchPaddles(q: string): Promise<
@@ -343,6 +368,10 @@ export async function batchStats() {
   );
 }
 
+const MAX_CLAIMS_PER_PADDLE = 8;
+const MAX_CLAIM_PHOTO_BYTES = 2 * 1024 * 1024;
+const MAX_CLAIM_PHOTO_BYTES_PER_PADDLE = 8 * 1024 * 1024;
+
 export async function createClaim(input: {
   paddleId: string;
   customerName: string;
@@ -362,8 +391,44 @@ export async function createClaim(input: {
       error: "Only registered paddles can submit warranty claims.",
     };
   }
+  if (!reg.email_verified_at) {
+    return {
+      ok: false,
+      error: "Verify the registration email before submitting a claim.",
+    };
+  }
   if (paddle.status === "revoked") {
     return { ok: false, error: "This paddle’s warranty has been revoked." };
+  }
+
+  const claimCount = await sqlOne<{ n: number }>(
+    "select count(*)::int as n from claims where paddle_id = $1",
+    [paddleId],
+  );
+  if (Number(claimCount?.n ?? 0) >= MAX_CLAIMS_PER_PADDLE) {
+    return {
+      ok: false,
+      error: "Claim limit reached for this paddle. Contact Vetra support.",
+    };
+  }
+
+  if (input.photoData && input.photoData.length > MAX_CLAIM_PHOTO_BYTES) {
+    return { ok: false, error: "Claim photo must be under 2MB." };
+  }
+
+  if (input.photoData) {
+    const used = await sqlOne<{ bytes: string | number }>(
+      `select coalesce(sum(octet_length(photo_data)), 0) as bytes
+       from claims where paddle_id = $1`,
+      [paddleId],
+    );
+    const usedBytes = Number(used?.bytes ?? 0);
+    if (usedBytes + input.photoData.length > MAX_CLAIM_PHOTO_BYTES_PER_PADDLE) {
+      return {
+        ok: false,
+        error: "Claim photo storage quota exceeded for this paddle.",
+      };
+    }
   }
 
   const rows = await sql<{ id: number }>(

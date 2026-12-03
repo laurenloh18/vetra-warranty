@@ -3,7 +3,7 @@ type Bucket = { count: number; resetAt: number };
 const buckets = new Map<string, Bucket>();
 
 /**
- * Simple in-memory sliding window. Fine for single-instance publish;
+ * Simple in-memory fixed window. Fine for single-instance publish;
  * resets on cold start.
  */
 export function checkRateLimit(opts: {
@@ -27,15 +27,33 @@ export function checkRateLimit(opts: {
   return { ok: true };
 }
 
-export function clientIp(req: {
-  headers: Headers;
-}): string {
-  const forwarded = req.headers.get("x-forwarded-for");
-  if (forwarded) {
-    const first = forwarded.split(",")[0]?.trim();
-    if (first) return first;
+export function normalizePaddleKey(id: string): string {
+  return id.trim().toUpperCase();
+}
+
+/**
+ * Prefer platform client-IP headers. Do not trust leftmost X-Forwarded-For
+ * alone (clients can spoof it); use rightmost hop only as a weak fallback.
+ */
+export function clientIp(req: { headers: Headers }): string {
+  const trusted =
+    req.headers.get("cf-connecting-ip")?.trim() ||
+    req.headers.get("true-client-ip")?.trim() ||
+    req.headers.get("x-real-ip")?.trim() ||
+    req.headers.get("fly-client-ip")?.trim() ||
+    req.headers.get("x-client-ip")?.trim();
+  if (trusted) return `plat:${trusted}`;
+
+  const xff = req.headers.get("x-forwarded-for");
+  if (xff) {
+    const parts = xff
+      .split(",")
+      .map((p) => p.trim())
+      .filter(Boolean);
+    if (parts.length > 0) {
+      // Rightmost = added by nearest trusted proxy when present
+      return `xff-last:${parts[parts.length - 1]}`;
+    }
   }
-  const realIp = req.headers.get("x-real-ip")?.trim();
-  if (realIp) return realIp;
   return "unknown";
 }

@@ -139,12 +139,16 @@ Also forward `/api/retailers`, `/api/warranty/`, and `/api/staff/` (staff can st
 |------|---------|
 | `DATABASE_URL` | Postgres (set by publish-app). Leave unset locally. |
 | `DATABASE_URL_UNPOOLED` | Optional direct URL for migrations |
-| `STAFF_SESSION_SECRET` | Cookie signing secret (**required** in production) |
+| `STAFF_SESSION_SECRET` | Cookie signing secret (**required** whenever hosted / `DATABASE_URL` set) |
 | `STAFF_BOOTSTRAP_EMAIL` | First staff email when `staff_users` is empty |
 | `STAFF_BOOTSTRAP_NAME` | First staff display name (optional) |
 | `STAFF_BOOTSTRAP_PASSWORD` | First staff password (hashed on insert; prefer secrets store) |
 | `STAFF_BOOTSTRAP_PASSWORD_HASH` | Alternate: bcrypt hash instead of plaintext password |
+| `RESEND_API_KEY` | Optional — email delivery for verification / claim codes |
+| `EMAIL_FROM` | Optional From address for Resend |
 | `PUBLIC_WARRANTY_BASE` | Defaults to `https://www.vetrapickleball.com/warranty` |
+
+Registration soft-activates warranty dates but stays `pending_verification` until the owner confirms a code sent to (or issued for) the registration email. Claims require that verification plus a one-time claim code tied to the same email. Public NFC pages never show owner name/email.
 
 ## Scripts
 

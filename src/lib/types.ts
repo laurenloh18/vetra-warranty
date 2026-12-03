@@ -44,6 +44,7 @@ export type Registration = {
   warranty_ends_at: string | Date;
   auto_activated_at: string | Date;
   flags: string[];
+  email_verified_at: string | Date | null;
   created_at: string | Date;
   retailer_name?: string;
   retailer_city?: string | null;

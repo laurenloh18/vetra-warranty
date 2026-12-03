@@ -4,6 +4,7 @@ import { ClaimForm } from "@/components/ClaimForm";
 import { RegisterForm } from "@/components/RegisterForm";
 import { SiteFooter } from "@/components/SiteFooter";
 import { SiteHeader } from "@/components/SiteHeader";
+import { VerifyEmailForm } from "@/components/VerifyEmailForm";
 import { getPaddle, getRegistration } from "@/lib/paddles";
 import {
   formatDisplayDate,
@@ -29,8 +30,14 @@ export default async function WarrantyPaddlePage({
   const registration = await getRegistration(paddle.id);
   const registered = Boolean(registration);
   const justRegistered = sp.registered === "1";
+  const emailVerified = Boolean(registration?.email_verified_at);
+  const pendingVerification =
+    registered &&
+    (!emailVerified ||
+      (registration?.flags || []).includes("pending_verification"));
   const active =
     registration &&
+    emailVerified &&
     isWarrantyActive(registration.warranty_ends_at, paddle.status);
 
   return (
@@ -50,7 +57,9 @@ export default async function WarrantyPaddlePage({
             {paddle.status === "revoked"
               ? " — this paddle has been revoked by Vetra staff."
               : registered
-                ? " — warranty details below."
+                ? pendingVerification
+                  ? " — registered; email verification still needed."
+                  : " — warranty status below."
                 : " — register with your receipt to activate a 6-month warranty."}
           </p>
         </div>
@@ -59,9 +68,12 @@ export default async function WarrantyPaddlePage({
       <main className="mx-auto w-full max-w-3xl px-5 py-10 md:px-10">
         {justRegistered ? (
           <div className="mb-6 rounded-2xl border border-success/25 bg-success/5 px-5 py-4 text-success">
-            Warranty activated. Soft auto-activation is complete
-            {registration?.flags?.length
-              ? " (flagged for staff review)."
+            Registration saved and warranty dates set. Verify your email to
+            finish activation
+            {registration?.flags?.some(
+              (f) => f !== "pending_verification",
+            )
+              ? " (also flagged for staff review)."
               : "."}
           </div>
         ) : null}
@@ -81,7 +93,11 @@ export default async function WarrantyPaddlePage({
                 <span
                   className={`badge ${active ? "badge-ok" : "badge-warn"}`}
                 >
-                  {active ? "Warranty active" : "Warranty ended"}
+                  {pendingVerification
+                    ? "Pending email verification"
+                    : active
+                      ? "Warranty active"
+                      : "Warranty ended"}
                 </span>
                 {paddle.status === "flagged" ? (
                   <span className="badge badge-warn">Flagged for review</span>
@@ -90,35 +106,21 @@ export default async function WarrantyPaddlePage({
               <dl className="mt-6 grid gap-4 sm:grid-cols-2">
                 <div>
                   <dt className="text-xs font-semibold uppercase tracking-wider text-muted">
-                    Owner
+                    Status
                   </dt>
-                  <dd className="mt-1 font-semibold">
-                    {registration.customer_name}
-                  </dd>
+                  <dd className="mt-1 font-semibold">Registered</dd>
                 </div>
                 <div>
                   <dt className="text-xs font-semibold uppercase tracking-wider text-muted">
-                    Retailer
+                    Purchase country
                   </dt>
                   <dd className="mt-1 font-semibold">
-                    {registration.retailer_name}
-                    {registration.retailer_city
-                      ? ` · ${registration.retailer_city}`
-                      : ""}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-xs font-semibold uppercase tracking-wider text-muted">
-                    Purchase
-                  </dt>
-                  <dd className="mt-1 font-semibold">
-                    {formatDisplayDate(registration.purchase_date)} ·{" "}
                     {registration.country}
                   </dd>
                 </div>
-                <div>
+                <div className="sm:col-span-2">
                   <dt className="text-xs font-semibold uppercase tracking-wider text-muted">
-                    Coverage
+                    Coverage window
                   </dt>
                   <dd className="mt-1 font-semibold">
                     {formatDisplayDate(registration.warranty_starts_at)} →{" "}
@@ -126,21 +128,35 @@ export default async function WarrantyPaddlePage({
                   </dd>
                 </div>
               </dl>
+              <p className="mt-4 text-sm text-muted">
+                Owner contact details are private and only visible to Vetra
+                staff.
+              </p>
             </section>
 
-            <section className="surface rounded-3xl p-6">
-              <h2 className="font-display text-3xl">Submit a claim</h2>
-              <p className="mt-2 text-muted">
-                Describe the issue. Staff will review in the claims queue.
-              </p>
-              <div className="mt-6">
-                <ClaimForm
-                  paddleId={paddle.id}
-                  defaultName={registration.customer_name}
-                  defaultEmail={registration.customer_email}
-                />
-              </div>
-            </section>
+            {pendingVerification ? (
+              <section className="surface rounded-3xl p-6">
+                <h2 className="font-display text-3xl">Verify your email</h2>
+                <p className="mt-2 text-muted">
+                  Enter the email used at registration and the verification
+                  code to finish activation.
+                </p>
+                <div className="mt-6">
+                  <VerifyEmailForm paddleId={paddle.id} />
+                </div>
+              </section>
+            ) : (
+              <section className="surface rounded-3xl p-6">
+                <h2 className="font-display text-3xl">Submit a claim</h2>
+                <p className="mt-2 text-muted">
+                  Prove ownership with the registration email and a one-time
+                  code, then describe the issue.
+                </p>
+                <div className="mt-6">
+                  <ClaimForm paddleId={paddle.id} />
+                </div>
+              </section>
+            )}
           </div>
         ) : (
           <section className="surface rounded-3xl p-6 md:p-8">

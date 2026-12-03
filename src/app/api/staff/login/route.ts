@@ -11,7 +11,7 @@ export async function POST(req: NextRequest) {
       { status: 400 },
     );
   }
-  const result = await loginStaff(body.email, body.password);
+  const result = await loginStaff(body.email, body.password, req);
   if (!result.ok) {
     return NextResponse.json(result, { status: 401 });
   }
