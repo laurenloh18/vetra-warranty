@@ -1,25 +1,26 @@
-import { SiteFooter } from "@/components/SiteFooter";
-import { SiteHeader } from "@/components/SiteHeader";
+import { CustomerShell } from "@/components/CustomerShell";
 import { LookupForm } from "@/components/LookupForm";
 
 export default function WarrantyLookupPage() {
   return (
-    <>
-      <SiteHeader />
-      <main className="mx-auto w-full max-w-2xl px-5 py-12 md:px-10">
-        <p className="text-sm font-semibold uppercase tracking-[0.2em] text-solar">
-          Authenticity
-        </p>
-        <h1 className="font-display mt-3 text-5xl md:text-6xl">Find a paddle</h1>
-        <p className="mt-3 text-muted">
-          Enter the paddle ID from your NFC link or packaging to confirm it’s
-          genuine and register warranty.
-        </p>
-        <div className="surface mt-8 rounded-3xl p-6">
+    <CustomerShell>
+      <main className="scan-stage" style={{ justifyContent: "center" }}>
+        <div className="scan-hero" style={{ minHeight: "auto", paddingTop: "2rem" }}>
+          <p className="anim-rise text-sm font-semibold uppercase tracking-[0.22em] text-solar">
+            Authenticity
+          </p>
+          <h1 className="anim-rise-delay font-display scan-headline" style={{ fontSize: "clamp(2.5rem, 10vw, 3.75rem)" }}>
+            Find a paddle
+          </h1>
+          <p className="anim-rise-late scan-genuine">
+            Enter the paddle ID from your NFC link or packaging to confirm it’s
+            genuine and register warranty.
+          </p>
+        </div>
+        <div className="scan-panel anim-rise-late">
           <LookupForm />
         </div>
       </main>
-      <SiteFooter />
-    </>
+    </CustomerShell>
   );
 }

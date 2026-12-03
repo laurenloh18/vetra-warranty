@@ -83,7 +83,7 @@ export function ClaimForm({ paddleId }: { paddleId: string }) {
 
   if (done) {
     return (
-      <div className="rounded-2xl border border-success/25 bg-success/5 px-5 py-4 text-success">
+      <div className="scan-banner" role="status">
         Claim submitted. Vetra staff will review it shortly.
       </div>
     );
@@ -156,16 +156,16 @@ export function ClaimForm({ paddleId }: { paddleId: string }) {
         </div>
       </div>
       {info ? (
-        <div className="rounded-2xl border border-ink/10 bg-ink/5 px-4 py-3 text-sm">
+        <div className="rounded-2xl border border-white/10 bg-white/5 px-4 py-3 text-sm text-white/80">
           {info}
         </div>
       ) : null}
       {error ? (
-        <div className="rounded-2xl border border-danger/30 bg-danger/5 px-4 py-3 text-sm text-danger">
+        <div className="rounded-2xl border border-danger/30 bg-danger/10 px-4 py-3 text-sm text-danger">
           {error}
         </div>
       ) : null}
-      <button className="btn" type="submit" disabled={loading}>
+      <button className="btn btn-solar" type="submit" disabled={loading}>
         {loading ? "Submitting…" : "Submit claim"}
       </button>
     </form>

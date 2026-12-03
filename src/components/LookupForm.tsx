@@ -15,15 +15,20 @@ export function LookupForm() {
   }
 
   return (
-    <form onSubmit={onSubmit} className="flex flex-col gap-3 sm:flex-row">
-      <input
-        className="flex-1 rounded-[0.85rem] border border-line bg-white/80 px-4 py-3 outline-none focus:border-solar/60"
-        placeholder="Paddle ID (e.g. VP-…)"
-        value={id}
-        onChange={(e) => setId(e.target.value)}
-        aria-label="Paddle ID"
-      />
-      <button className="btn btn-solar" type="submit">
+    <form onSubmit={onSubmit} className="flex flex-col gap-3">
+      <div className="field">
+        <label htmlFor="paddle-lookup">Paddle ID</label>
+        <input
+          id="paddle-lookup"
+          placeholder="VP-…"
+          value={id}
+          onChange={(e) => setId(e.target.value)}
+          autoCapitalize="characters"
+          autoCorrect="off"
+          spellCheck={false}
+        />
+      </div>
+      <button className="btn btn-solar w-full" type="submit">
         Check authenticity
       </button>
     </form>

@@ -5,10 +5,30 @@ const LOGO =
 
 export function SiteHeader({
   tone = "light",
+  layout = "default",
 }: {
   tone?: "light" | "dark";
+  layout?: "default" | "scan";
 }) {
   const dark = tone === "dark";
+  const scan = layout === "scan";
+
+  if (scan) {
+    return (
+      <header className="relative z-10 flex items-center justify-center px-5 pb-2 pt-6 md:px-10">
+        <Link href="/" className="flex items-center justify-center">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={LOGO}
+            alt="Vetra"
+            className="h-10 w-auto brightness-0 invert md:h-12"
+          />
+          <span className="sr-only">Vetra Pickleball</span>
+        </Link>
+      </header>
+    );
+  }
+
   return (
     <header
       className={`flex items-center justify-between gap-4 px-5 py-5 md:px-10 ${

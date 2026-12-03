@@ -198,7 +198,7 @@ export function RegisterForm({ paddleId }: { paddleId: string }) {
       </div>
 
       {error ? (
-        <div className="rounded-2xl border border-danger/30 bg-danger/5 px-4 py-3 text-sm text-danger">
+        <div className="rounded-2xl border border-danger/30 bg-danger/10 px-4 py-3 text-sm text-danger">
           {error}
         </div>
       ) : null}
