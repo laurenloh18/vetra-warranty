@@ -10,6 +10,7 @@ import {
   clientIp,
   normalizePaddleKey,
 } from "@/lib/rate-limit";
+import { normalizeCountryCode } from "@/lib/types";
 import {
   looksLikeAllowedImage,
   normalizeImageMime,
@@ -70,7 +71,7 @@ export async function POST(
     }
 
     const form = await req.formData();
-    const country = String(form.get("country") || "");
+    const country = normalizeCountryCode(String(form.get("country") || ""));
     const retailerId = Number(form.get("retailerId"));
     const purchaseDate = String(form.get("purchaseDate") || "");
     const customerName = String(form.get("customerName") || "");
@@ -87,7 +88,12 @@ export async function POST(
       !(receipt instanceof File)
     ) {
       return publicJson(
-        { ok: false, error: "Missing required fields." },
+        {
+          ok: false,
+          error: country
+            ? "Missing required fields."
+            : "Choose a valid purchase country / region.",
+        },
         { status: 400 },
       );
     }

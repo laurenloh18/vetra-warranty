@@ -5,9 +5,7 @@
     { "code": "MY", "name": "Malaysia" },
     { "code": "JP", "name": "Japan" },
     { "code": "PH", "name": "Philippines" },
-    { "code": "CN", "name": "China" },
-    { "code": "HK", "name": "Hong Kong" },
-    { "code": "MO", "name": "Macau" },
+    { "code": "CN", "name": "China / Hong Kong / Macau" },
     { "code": "US", "name": "United States" }
   ],
   "retailers": [
@@ -37,5 +35,5 @@
     { "name": "91 Pickleball Clubhouse (Kota Bahru)", "country": "MY", "city": "Kota Bharu", "authorized": true },
     { "name": "Vetra Official Online", "country": "MY", "city": null, "authorized": true, "notes": "Direct from vetrapickleball.com" }
   ],
-  "notes": "Find-a-store page currently lists Malaysia only. JP/PH/CN/HK/MO/US retailer rows are empty until Lauren provides them; country picker still shows those countries."
+  "notes": "Find-a-store page currently lists Malaysia only. JP/PH/CN/US retailer rows are empty until Lauren provides them. CN covers China, Hong Kong, and Macau as one region; legacy HK/MO codes normalize to CN."
 }

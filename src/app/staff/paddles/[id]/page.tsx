@@ -10,6 +10,7 @@ import {
   getRegistration,
   searchPaddles,
 } from "@/lib/paddles";
+import { countryDisplayName } from "@/lib/types";
 import { formatDisplayDate, isWarrantyActive } from "@/lib/warranty";
 
 export const dynamic = "force-dynamic";
@@ -97,7 +98,8 @@ export default async function StaffPaddlePage({ params }: Props) {
                 <div>
                   <dt className="text-muted">Purchase channel</dt>
                   <dd className="font-semibold">
-                    {registration.country} · {registration.retailer_name}
+                    {countryDisplayName(registration.country)} ·{" "}
+                    {registration.retailer_name}
                   </dd>
                 </div>
                 <div>

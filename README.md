@@ -53,7 +53,7 @@ In production, set the same bootstrap vars (or insert staff in the database) plu
 
 - `/warranty` — manual paddle ID lookup
 - `/warranty/{id}` — NFC landing: **Genuine** + unregistered **or** already registered
-- Register: country picker (MY, JP, PH, CN, HK, MO, US) → authorized retailer → purchase date → receipt → **email verification required** before warranty activates (6 months from purchase date)
+- Register: region picker (MY, JP, PH, China / Hong Kong / Macau as `CN`, US) → authorized retailer → purchase date → receipt → **email verification required** before warranty activates (6 months from purchase date). Same warranty page for all regions (no country redirects).
 - Unauthorized retailers are **blocked**; duplicate / suspicious dates are **flagged** for staff
 - Registered paddles can submit a warranty claim on the same page
 

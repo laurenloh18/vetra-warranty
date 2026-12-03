@@ -1,4 +1,8 @@
-export type CountryCode = "MY" | "JP" | "PH" | "CN" | "HK" | "MO" | "US";
+/** Purchase-channel region codes shown in the customer picker. */
+export type CountryCode = "MY" | "JP" | "PH" | "CN" | "US";
+
+/** Legacy ISO codes folded into Greater China (`CN`). */
+export const GREATER_CHINA_ALIASES = ["CN", "HK", "MO"] as const;
 
 export type PaddleStatus =
   | "unregistered"
@@ -69,11 +73,29 @@ export const COUNTRIES: { code: CountryCode; name: string }[] = [
   { code: "MY", name: "Malaysia" },
   { code: "JP", name: "Japan" },
   { code: "PH", name: "Philippines" },
-  { code: "CN", name: "China" },
-  { code: "HK", name: "Hong Kong" },
-  { code: "MO", name: "Macau" },
+  { code: "CN", name: "China / Hong Kong / Macau" },
   { code: "US", name: "United States" },
 ];
+
+const COUNTRY_CODES = new Set<string>(COUNTRIES.map((c) => c.code));
+
+/** Map picker/API input (incl. legacy HK/MO) onto the canonical region code. */
+export function normalizeCountryCode(raw: string): CountryCode | null {
+  const code = raw.trim().toUpperCase();
+  if (!code) return null;
+  if (
+    (GREATER_CHINA_ALIASES as readonly string[]).includes(code)
+  ) {
+    return "CN";
+  }
+  if (COUNTRY_CODES.has(code)) return code as CountryCode;
+  return null;
+}
+
+export function countryDisplayName(code: string): string {
+  const normalized = normalizeCountryCode(code) ?? code;
+  return COUNTRIES.find((c) => c.code === normalized)?.name ?? code;
+}
 
 export const PUBLIC_WARRANTY_BASE =
   process.env.PUBLIC_WARRANTY_BASE?.trim() ||

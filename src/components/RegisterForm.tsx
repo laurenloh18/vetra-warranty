@@ -98,7 +98,7 @@ export function RegisterForm({ paddleId }: { paddleId: string }) {
     <form onSubmit={onSubmit} className="anim-rise-late mt-8 space-y-5">
       <div className="grid gap-5 md:grid-cols-2">
         <div className="field">
-          <label htmlFor="country">Purchase country</label>
+          <label htmlFor="country">Purchase country / region</label>
           <select
             id="country"
             value={country}
