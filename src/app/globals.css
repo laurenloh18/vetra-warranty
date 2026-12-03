@@ -487,11 +487,13 @@ textarea {
   border: 1px solid rgba(255, 255, 255, 0.18);
   background: rgba(255, 255, 255, 0.04);
   color: #fff;
+  font: inherit;
   font-size: 0.82rem;
   font-weight: 700;
   letter-spacing: 0.04em;
   text-align: center;
   text-transform: uppercase;
+  cursor: pointer;
   transition: background 160ms ease, border-color 160ms ease, transform 160ms ease;
 }
 
@@ -499,18 +501,6 @@ textarea {
   background: rgba(255, 255, 255, 0.1);
   border-color: rgba(255, 255, 255, 0.32);
   transform: translateY(-1px);
-}
-
-.region-btn--local {
-  border-color: rgba(255, 90, 31, 0.55);
-  background: rgba(255, 90, 31, 0.12);
-  cursor: pointer;
-  font: inherit;
-}
-
-.region-btn--local:hover {
-  background: rgba(255, 90, 31, 0.2);
-  border-color: rgba(255, 90, 31, 0.75);
 }
 
 .scan-hero--register .scan-cta-block {

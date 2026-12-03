@@ -97,10 +97,6 @@ export function RegisterForm({ paddleId }: { paddleId: string }) {
 
   return (
     <form onSubmit={onSubmit} className="anim-rise-late mt-8 space-y-5">
-      <p className="text-sm text-white/55">
-        Registering for <span className="font-semibold text-white">Malaysia</span>
-        . Bought elsewhere? Choose your region above.
-      </p>
       <div className="grid gap-5 md:grid-cols-2">
         <div className="field">
           <label htmlFor="retailer">Authorized retailer</label>

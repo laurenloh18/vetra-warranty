@@ -10,10 +10,6 @@ export function RegionChooser({
   return (
     <section id="region" className="scan-panel anim-rise-late">
       <h2 className="font-display scan-panel__title">Choose your region</h2>
-      <p className="scan-panel__lede">
-        Malaysia registers on this page. Other regions open that country’s Vetra
-        warranty site.
-      </p>
       <div className="region-grid" role="list">
         {REGION_BUTTONS.map((region) =>
           region.external ? (
@@ -38,7 +34,7 @@ export function RegionChooser({
               key={region.code}
               type="button"
               role="listitem"
-              className="region-btn region-btn--local"
+              className="region-btn"
               onClick={onSelectMalaysia}
             >
               {region.label}
