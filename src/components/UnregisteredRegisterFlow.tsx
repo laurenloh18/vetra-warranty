@@ -1,14 +1,32 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import {
+  CustomerAuthPanel,
+  type CustomerInfo,
+} from "@/components/CustomerAuthPanel";
 import { RegionChooser } from "@/components/RegionChooser";
 import { RegisterForm } from "@/components/RegisterForm";
 
-export function UnregisteredRegisterFlow({ paddleId }: { paddleId: string }) {
+export function UnregisteredRegisterFlow({
+  paddleId,
+  initialCustomer = null,
+}: {
+  paddleId: string;
+  initialCustomer?: CustomerInfo | null;
+}) {
   const [showRegions, setShowRegions] = useState(false);
-  const [showForm, setShowForm] = useState(false);
+  const [showAuth, setShowAuth] = useState(false);
+  const [customer, setCustomer] = useState<CustomerInfo | null>(
+    initialCustomer,
+  );
   const regionRef = useRef<HTMLDivElement>(null);
+  const authRef = useRef<HTMLDivElement>(null);
   const formRef = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    setCustomer(initialCustomer);
+  }, [initialCustomer]);
 
   useEffect(() => {
     if (showRegions) {
@@ -17,10 +35,16 @@ export function UnregisteredRegisterFlow({ paddleId }: { paddleId: string }) {
   }, [showRegions]);
 
   useEffect(() => {
-    if (showForm) {
+    if (showAuth && !customer) {
+      authRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  }, [showAuth, customer]);
+
+  useEffect(() => {
+    if (customer && showAuth) {
       formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
     }
-  }, [showForm]);
+  }, [customer, showAuth]);
 
   return (
     <>
@@ -43,13 +67,23 @@ export function UnregisteredRegisterFlow({ paddleId }: { paddleId: string }) {
         <div ref={regionRef}>
           <RegionChooser
             onSelectMalaysia={() => {
-              setShowForm(true);
+              setShowAuth(true);
             }}
           />
         </div>
       ) : null}
 
-      {showForm ? (
+      {showAuth && !customer ? (
+        <div ref={authRef}>
+          <CustomerAuthPanel
+            onAuthed={(c) => {
+              setCustomer(c);
+            }}
+          />
+        </div>
+      ) : null}
+
+      {showAuth && customer ? (
         <section
           id="register"
           ref={formRef}
@@ -60,9 +94,9 @@ export function UnregisteredRegisterFlow({ paddleId }: { paddleId: string }) {
           </h2>
           <p className="scan-panel__lede">
             Malaysia registration: pick an authorized retailer and upload your
-            receipt. Warranty activates after email verification.
+            receipt. Warranty activates when you submit while signed in.
           </p>
-          <RegisterForm paddleId={paddleId} />
+          <RegisterForm paddleId={paddleId} customer={customer} />
         </section>
       ) : null}
     </>

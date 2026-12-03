@@ -503,6 +503,11 @@ textarea {
   transform: translateY(-1px);
 }
 
+.region-btn--active {
+  border-color: rgba(255, 90, 31, 0.55);
+  background: rgba(255, 90, 31, 0.14);
+}
+
 .scan-hero--register .scan-cta-block {
   margin-top: 1.75rem;
   width: 100%;

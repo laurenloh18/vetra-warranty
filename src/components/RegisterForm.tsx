@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import type { CustomerInfo } from "@/components/CustomerAuthPanel";
 import { parsePurchaseDateInput } from "@/lib/warranty";
 
 type RetailerOption = {
@@ -21,13 +22,17 @@ function formatPurchaseDateInput(raw: string): string {
   return `${digits.slice(0, 2)}/${digits.slice(2, 4)}/${digits.slice(4)}`;
 }
 
-export function RegisterForm({ paddleId }: { paddleId: string }) {
+export function RegisterForm({
+  paddleId,
+  customer,
+}: {
+  paddleId: string;
+  customer: CustomerInfo;
+}) {
   const router = useRouter();
   const [retailers, setRetailers] = useState<RetailerOption[]>([]);
   const [retailerId, setRetailerId] = useState("");
   const [purchaseDate, setPurchaseDate] = useState("");
-  const [customerName, setCustomerName] = useState("");
-  const [customerEmail, setCustomerEmail] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
   const [receipt, setReceipt] = useState<File | null>(null);
   const [loading, setLoading] = useState(false);
@@ -81,8 +86,6 @@ export function RegisterForm({ paddleId }: { paddleId: string }) {
       body.set("country", REGISTER_COUNTRY);
       body.set("retailerId", retailerId);
       body.set("purchaseDate", purchaseDateIso);
-      body.set("customerName", customerName);
-      body.set("customerEmail", customerEmail);
       body.set("customerPhone", customerPhone);
       body.set("receipt", receipt);
       const res = await fetch(`/api/warranty/${paddleId}/register`, {
@@ -110,6 +113,11 @@ export function RegisterForm({ paddleId }: { paddleId: string }) {
 
   return (
     <form onSubmit={onSubmit} className="anim-rise-late mt-8 space-y-5">
+      <div className="rounded-2xl border border-white/10 bg-white/5 px-4 py-3 text-sm text-white/75">
+        Registering as{" "}
+        <span className="font-semibold text-white">{customer.name}</span> ·{" "}
+        {customer.email}
+      </div>
       <div className="grid gap-5 md:grid-cols-2">
         <div className="field">
           <label htmlFor="retailer">Authorized retailer</label>
@@ -169,27 +177,6 @@ export function RegisterForm({ paddleId }: { paddleId: string }) {
           />
         </div>
         <div className="field">
-          <label htmlFor="name">Your name</label>
-          <input
-            id="name"
-            value={customerName}
-            onChange={(e) => setCustomerName(e.target.value)}
-            required
-            autoComplete="name"
-          />
-        </div>
-        <div className="field">
-          <label htmlFor="email">Email</label>
-          <input
-            id="email"
-            type="email"
-            value={customerEmail}
-            onChange={(e) => setCustomerEmail(e.target.value)}
-            required
-            autoComplete="email"
-          />
-        </div>
-        <div className="field md:col-span-2">
           <label htmlFor="phone">Phone (optional)</label>
           <input
             id="phone"

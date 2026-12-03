@@ -53,6 +53,7 @@ export type RegisterInput = {
   customerName: string;
   customerEmail: string;
   customerPhone?: string;
+  customerUserId: number;
   receiptFilename: string;
   receiptMime: string;
   receiptData: Buffer;
@@ -176,17 +177,17 @@ export async function registerPaddle(
     (f) =>
       f !== "unauthorized_retailer" && f !== "duplicate_registration_attempt",
   );
-  // Do NOT activate until email verification — store as pending only
-  softFlags.push("pending_verification");
+  // Authenticated Vetra customer account — activate immediately (soft flags may still flag).
+  const nextStatus = softFlags.length > 0 ? "flagged" : "registered";
 
   await sql(
     `insert into registrations (
        paddle_id, country, retailer_id, purchase_date,
-       customer_name, customer_email, customer_phone,
+       customer_name, customer_email, customer_phone, customer_user_id,
        receipt_filename, receipt_mime, receipt_data,
        warranty_starts_at, warranty_ends_at, flags, email_verified_at
      ) values (
-       $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,null
+       $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,now()
      )`,
     [
       paddleId,
@@ -196,6 +197,7 @@ export async function registerPaddle(
       input.customerName.trim(),
       input.customerEmail.trim().toLowerCase(),
       input.customerPhone?.trim() || null,
+      input.customerUserId,
       input.receiptFilename,
       input.receiptMime,
       Uint8Array.from(input.receiptData),
@@ -205,16 +207,19 @@ export async function registerPaddle(
     ],
   );
 
-  await sql(`update paddles set status = 'pending' where id = $1`, [paddleId]);
+  await sql(`update paddles set status = $1 where id = $2`, [
+    nextStatus,
+    paddleId,
+  ]);
   await sql(
     `insert into paddle_events (paddle_id, event_type, detail)
      values ($1, $2, $3)`,
     [
       paddleId,
-      "registration_pending",
+      "warranty_activated",
       softFlags.length
-        ? `Awaiting email verification; flags: ${softFlags.join(", ")}`
-        : "Awaiting email verification",
+        ? `Registered via customer account; flags: ${softFlags.join(", ")}`
+        : `Registered via customer account #${input.customerUserId}`,
     ],
   );
 
@@ -258,11 +263,37 @@ export async function markRegistrationEmailVerified(
       id,
       "warranty_activated",
       nextFlags.length
-        ? `Email verified; activated with flags: ${nextFlags.join(", ")}`
-        : "Email verified; warranty activated",
+        ? `Activated with flags: ${nextFlags.join(", ")}`
+        : "Warranty activated",
     ],
   );
   return true;
+}
+
+/** Link a logged-in customer to a legacy pending registration and activate. */
+export async function activatePendingForCustomer(opts: {
+  paddleId: string;
+  customerUserId: number;
+  customerEmail: string;
+}): Promise<boolean> {
+  const id = opts.paddleId.toUpperCase();
+  const paddle = await getPaddle(id);
+  const reg = await getRegistration(id);
+  if (!paddle || !reg) return false;
+  if (reg.email_verified_at && paddle.status !== "pending") return true;
+  if (
+    reg.customer_email.trim().toLowerCase() !==
+    opts.customerEmail.trim().toLowerCase()
+  ) {
+    return false;
+  }
+  await sql(
+    `update registrations
+     set customer_user_id = coalesce(customer_user_id, $2)
+     where paddle_id = $1`,
+    [id, opts.customerUserId],
+  );
+  return markRegistrationEmailVerified(id);
 }
 
 export async function searchPaddles(q: string): Promise<
@@ -417,7 +448,8 @@ export async function createClaim(input: {
   if (!reg.email_verified_at || paddle.status === "pending") {
     return {
       ok: false,
-      error: "Verify the registration email before submitting a claim.",
+      error:
+        "Activate this warranty with your Vetra account before submitting a claim.",
     };
   }
   if (paddle.status === "revoked") {

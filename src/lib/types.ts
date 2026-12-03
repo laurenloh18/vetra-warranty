@@ -43,6 +43,7 @@ export type Registration = {
   customer_name: string;
   customer_email: string;
   customer_phone: string | null;
+  customer_user_id: number | null;
   receipt_filename: string | null;
   receipt_mime: string | null;
   warranty_starts_at: string | Date;

@@ -13,13 +13,13 @@ export function isEmailConfigured(): boolean {
 }
 
 /**
- * Hosted/production should have mailer config. Warns at boot; register/claim
- * verify routes still fail closed via isEmailConfigured() checks.
+ * Optional mailer for future transactional email. Customer warranty auth is
+ * password-based; missing Resend no longer blocks registration.
  */
 export function assertEmailConfiguredForHosted(): void {
   if (isHostedRuntime() && !isEmailConfigured()) {
-    console.error(
-      "[vetra] RESEND_API_KEY and EMAIL_FROM must be set — registration and claim verification will return 503 until configured.",
+    console.warn(
+      "[vetra] RESEND_API_KEY / EMAIL_FROM unset — optional email features unavailable.",
     );
   }
 }

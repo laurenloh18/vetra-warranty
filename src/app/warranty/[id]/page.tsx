@@ -3,9 +3,14 @@ import { notFound } from "next/navigation";
 import { AuthenticityMark } from "@/components/AuthenticityMark";
 import { ClaimForm } from "@/components/ClaimForm";
 import { CustomerShell } from "@/components/CustomerShell";
+import { PendingActivatePanel } from "@/components/PendingActivatePanel";
 import { UnregisteredRegisterFlow } from "@/components/UnregisteredRegisterFlow";
-import { VerifyEmailForm } from "@/components/VerifyEmailForm";
-import { getPaddle, getRegistration } from "@/lib/paddles";
+import { getCustomerSession } from "@/lib/customer-auth";
+import {
+  activatePendingForCustomer,
+  getPaddle,
+  getRegistration,
+} from "@/lib/paddles";
 import {
   formatDisplayDate,
   isWarrantyActive,
@@ -27,6 +32,15 @@ export default async function WarrantyPaddlePage({
   const paddle = await getPaddle(id);
   if (!paddle) notFound();
 
+  const customer = await getCustomerSession();
+  if (customer) {
+    await activatePendingForCustomer({
+      paddleId: paddle.id,
+      customerUserId: customer.id,
+      customerEmail: customer.email,
+    });
+  }
+
   const registration = await getRegistration(paddle.id);
   const hasRegistration = Boolean(registration);
   const justRegistered = sp.registered === "1";
@@ -36,17 +50,30 @@ export default async function WarrantyPaddlePage({
     (paddle.status === "pending" ||
       !emailVerified ||
       (registration?.flags || []).includes("pending_verification"));
-  const activated = hasRegistration && emailVerified && !awaitingVerify;
+  // Re-read paddle after possible activation
+  const livePaddle = (await getPaddle(paddle.id)) ?? paddle;
+  const liveRegistration = awaitingVerify
+    ? await getRegistration(paddle.id)
+    : registration;
+  const stillAwaiting =
+    Boolean(liveRegistration) &&
+    (livePaddle.status === "pending" ||
+      !liveRegistration?.email_verified_at ||
+      (liveRegistration?.flags || []).includes("pending_verification"));
+  const activated =
+    Boolean(liveRegistration) &&
+    Boolean(liveRegistration?.email_verified_at) &&
+    !stillAwaiting;
   const active =
     activated &&
-    registration &&
-    isWarrantyActive(registration.warranty_ends_at, paddle.status);
+    liveRegistration &&
+    isWarrantyActive(liveRegistration.warranty_ends_at, livePaddle.status);
 
-  const revoked = paddle.status === "revoked";
-  const unregistered = !revoked && !awaitingVerify && !activated;
+  const revoked = livePaddle.status === "revoked";
+  const unregistered = !revoked && !stillAwaiting && !activated;
   const markVariant = revoked
     ? "danger"
-    : awaitingVerify
+    : stillAwaiting
       ? "pending"
       : "success";
 
@@ -60,8 +87,8 @@ export default async function WarrantyPaddlePage({
 
   const statusLabel = revoked
     ? "Revoked"
-    : awaitingVerify
-      ? "Pending verification"
+    : stillAwaiting
+      ? "Pending account link"
       : activated
         ? active
           ? "Warranty active"
@@ -70,7 +97,7 @@ export default async function WarrantyPaddlePage({
 
   const statusClass = revoked
     ? "scan-chip scan-chip--danger"
-    : awaitingVerify
+    : stillAwaiting
       ? "scan-chip scan-chip--warn"
       : activated && active
         ? "scan-chip scan-chip--ok"
@@ -80,19 +107,23 @@ export default async function WarrantyPaddlePage({
 
   const ctaHref = revoked
     ? undefined
-    : awaitingVerify
-      ? "#verify"
+    : stillAwaiting
+      ? "#activate"
       : activated
         ? "#claim"
         : undefined;
 
   const ctaLabel = revoked
     ? undefined
-    : awaitingVerify
-      ? "Verify email"
+    : stillAwaiting
+      ? "Sign in to activate"
       : activated
         ? "Submit a claim"
         : undefined;
+
+  const customerInfo = customer
+    ? { id: customer.id, email: customer.email, name: customer.name }
+    : null;
 
   return (
     <CustomerShell>
@@ -109,7 +140,7 @@ export default async function WarrantyPaddlePage({
           </div>
           {justRegistered ? (
             <p className="anim-rise-late scan-banner">
-              Registration received. Enter the email code to activate coverage.
+              Warranty registration complete for your Vetra account.
             </p>
           ) : null}
 
@@ -119,7 +150,7 @@ export default async function WarrantyPaddlePage({
                 {ctaLabel}
               </a>
               <p className="scan-serial scan-serial--under-cta">
-                Paddle ID <span>{paddle.id}</span>
+                Paddle ID <span>{livePaddle.id}</span>
               </p>
             </>
           ) : null}
@@ -134,28 +165,35 @@ export default async function WarrantyPaddlePage({
                 if you need help.
               </p>
               <p className="scan-serial">
-                Paddle ID <span>{paddle.id}</span>
+                Paddle ID <span>{livePaddle.id}</span>
               </p>
             </>
           ) : null}
         </div>
 
         {unregistered ? (
-          <UnregisteredRegisterFlow paddleId={paddle.id} />
+          <UnregisteredRegisterFlow
+            paddleId={livePaddle.id}
+            initialCustomer={customerInfo}
+          />
         ) : null}
 
-        {!revoked && awaitingVerify ? (
-          <section id="verify" className="scan-panel anim-rise-late">
-            <h2 className="font-display scan-panel__title">Verify email</h2>
-            <p className="scan-panel__lede">
-              Use the registration email and the one-time code. Coverage stays
-              inactive until this step succeeds.
-            </p>
-            <VerifyEmailForm paddleId={paddle.id} />
+        {!revoked && stillAwaiting ? (
+          <section id="activate" className="space-y-4">
+            <div className="scan-panel anim-rise-late">
+              <h2 className="font-display scan-panel__title">
+                Finish activation
+              </h2>
+              <p className="scan-panel__lede">
+                Sign in with the Vetra account email used at registration to
+                activate warranty. Email one-time codes are no longer used.
+              </p>
+            </div>
+            <PendingActivatePanel initialCustomer={customerInfo} />
           </section>
         ) : null}
 
-        {!revoked && activated && registration ? (
+        {!revoked && activated && liveRegistration ? (
           <div className="scan-follow">
             <section className="scan-panel anim-rise-late">
               <h2 className="font-display scan-panel__title">Coverage</h2>
@@ -171,12 +209,12 @@ export default async function WarrantyPaddlePage({
                 <div className="scan-meta__wide">
                   <dt>Coverage window</dt>
                   <dd>
-                    {formatDisplayDate(registration.warranty_starts_at)} →{" "}
-                    {formatDisplayDate(registration.warranty_ends_at)}
+                    {formatDisplayDate(liveRegistration.warranty_starts_at)} →{" "}
+                    {formatDisplayDate(liveRegistration.warranty_ends_at)}
                   </dd>
                 </div>
               </dl>
-              {paddle.status === "flagged" ? (
+              {livePaddle.status === "flagged" ? (
                 <p className="mt-4 text-sm text-warn">
                   Flagged for Vetra staff review.
                 </p>
@@ -189,10 +227,13 @@ export default async function WarrantyPaddlePage({
             <section id="claim" className="scan-panel anim-rise-late">
               <h2 className="font-display scan-panel__title">Submit a claim</h2>
               <p className="scan-panel__lede">
-                Prove ownership with the registration email and a one-time code,
-                then describe the issue.
+                Sign in with the Vetra account that owns this paddle, then
+                describe the issue.
               </p>
-              <ClaimForm paddleId={paddle.id} />
+              <ClaimForm
+                paddleId={livePaddle.id}
+                initialCustomer={customerInfo}
+              />
             </section>
           </div>
         ) : null}

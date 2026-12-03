@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
+import { getCustomerSession } from "@/lib/customer-auth";
 import { createClaim, getRegistration } from "@/lib/paddles";
-import { consumeOwnershipCode } from "@/lib/ownership";
 import {
   checkRateLimit,
   clientIp,
@@ -54,20 +54,24 @@ export async function POST(
   }
 
   try {
-    const form = await req.formData();
-    const customerName = String(form.get("customerName") || "");
-    const customerEmail = String(form.get("customerEmail") || "");
-    const description = String(form.get("description") || "");
-    const verificationCode = String(form.get("verificationCode") || "");
-    const photo = form.get("photo");
-
-    if (!customerName || !customerEmail || !description || !verificationCode) {
+    const session = await getCustomerSession();
+    if (!session) {
       return NextResponse.json(
         {
           ok: false,
-          error:
-            "Name, registration email, description, and verification code are required.",
+          error: "Sign in to your Vetra account to submit a claim.",
         },
+        { status: 401 },
+      );
+    }
+
+    const form = await req.formData();
+    const description = String(form.get("description") || "");
+    const photo = form.get("photo");
+
+    if (!description.trim()) {
+      return NextResponse.json(
+        { ok: false, error: "Describe the issue." },
         { status: 400 },
       );
     }
@@ -80,18 +84,17 @@ export async function POST(
       );
     }
 
-    const codeOk = await consumeOwnershipCode({
-      paddleId,
-      email: customerEmail,
-      purpose: "claim",
-      code: verificationCode,
-    });
-    if (!codeOk) {
+    const ownsById =
+      reg.customer_user_id != null &&
+      Number(reg.customer_user_id) === session.id;
+    const ownsByEmail =
+      reg.customer_email.trim().toLowerCase() === session.email.toLowerCase();
+    if (!ownsById && !ownsByEmail) {
       return NextResponse.json(
         {
           ok: false,
           error:
-            "Invalid or expired verification code. Request a new code with the registration email.",
+            "This paddle is registered to a different Vetra account. Sign in with the owner email.",
         },
         { status: 403 },
       );
@@ -134,8 +137,8 @@ export async function POST(
 
     const result = await createClaim({
       paddleId,
-      customerName,
-      customerEmail,
+      customerName: session.name,
+      customerEmail: session.email,
       description,
       photoFilename,
       photoMime,
