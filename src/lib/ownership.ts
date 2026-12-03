@@ -21,16 +21,21 @@ function emailsEqual(a: string, b: string): boolean {
   return timingSafeEqual(left, right);
 }
 
+export type IssueCodeResult =
+  | { ok: true }
+  | { ok: false; error: string; emailDown?: boolean };
+
 /**
- * Issue a one-time ownership code. The plaintext code is emailed only —
- * never returned to the HTTP caller (no JSON/HTML leak).
+ * Issue a one-time ownership code.
+ * Plaintext is emailed only — never part of the return value or HTTP body.
+ * Hash is stored only after the email provider accepts the send.
  */
 export async function issueOwnershipCode(opts: {
   paddleId: string;
   email: string;
   purpose: "claim" | "email_verify";
   registeredEmail: string;
-}): Promise<{ ok: true } | { ok: false; error: string; emailDown?: boolean }> {
+}): Promise<IssueCodeResult> {
   const paddleId = opts.paddleId.toUpperCase();
   if (!emailsEqual(opts.email, opts.registeredEmail)) {
     return {
@@ -45,26 +50,11 @@ export async function issueOwnershipCode(opts: {
       ok: false,
       emailDown: true,
       error:
-        "Email delivery is not configured (RESEND_API_KEY). Verification codes cannot be sent. Ask Vetra staff to finish setup.",
+        "Email delivery is not configured (RESEND_API_KEY / EMAIL_FROM). Verification codes cannot be sent.",
     };
   }
 
   const code = String(randomInt(100000, 1000000));
-  const codeHash = hashCode(code);
-  const expires = new Date(Date.now() + 15 * 60 * 1000);
-
-  await sql(
-    `insert into ownership_codes (paddle_id, purpose, code_hash, email, expires_at)
-     values ($1, $2, $3, $4, $5)`,
-    [
-      paddleId,
-      opts.purpose,
-      codeHash,
-      opts.registeredEmail.trim().toLowerCase(),
-      expires.toISOString(),
-    ],
-  );
-
   const subject =
     opts.purpose === "claim"
       ? "Your Vetra warranty claim code"
@@ -88,6 +78,20 @@ export async function issueOwnershipCode(opts: {
         "Could not send the verification email. Try again later or contact Vetra staff.",
     };
   }
+
+  const codeHash = hashCode(code);
+  const expires = new Date(Date.now() + 15 * 60 * 1000);
+  await sql(
+    `insert into ownership_codes (paddle_id, purpose, code_hash, email, expires_at)
+     values ($1, $2, $3, $4, $5)`,
+    [
+      paddleId,
+      opts.purpose,
+      codeHash,
+      opts.registeredEmail.trim().toLowerCase(),
+      expires.toISOString(),
+    ],
+  );
 
   return { ok: true };
 }

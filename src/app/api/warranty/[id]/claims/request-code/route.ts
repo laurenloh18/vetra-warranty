@@ -1,5 +1,5 @@
-import { NextRequest, NextResponse } from "next/server";
-import { isEmailConfigured } from "@/lib/mail";
+import { NextRequest } from "next/server";
+import { isEmailConfigured, publicJson } from "@/lib/mail";
 import { issueOwnershipCode } from "@/lib/ownership";
 import { getRegistration } from "@/lib/paddles";
 import { checkRateLimit, clientIp, normalizePaddleKey } from "@/lib/rate-limit";
@@ -22,7 +22,7 @@ export async function POST(
     windowMs: WINDOW_MS,
   });
   if (!ipLimit.ok) {
-    return NextResponse.json(
+    return publicJson(
       { ok: false, error: "Too many code requests. Try again later." },
       {
         status: 429,
@@ -36,7 +36,7 @@ export async function POST(
     windowMs: WINDOW_MS,
   });
   if (!paddleLimit.ok) {
-    return NextResponse.json(
+    return publicJson(
       { ok: false, error: "Too many code requests for this paddle." },
       {
         status: 429,
@@ -47,11 +47,11 @@ export async function POST(
 
   try {
     if (!isEmailConfigured()) {
-      return NextResponse.json(
+      return publicJson(
         {
           ok: false,
           error:
-            "Email delivery is not configured (RESEND_API_KEY). Claim codes cannot be sent until Vetra staff finishes email setup.",
+            "Email delivery is not configured (RESEND_API_KEY / EMAIL_FROM). Claim codes cannot be sent until Vetra staff finishes email setup.",
         },
         { status: 503 },
       );
@@ -60,10 +60,7 @@ export async function POST(
     const body = (await req.json()) as { email?: string };
     const email = String(body.email || "").trim();
     if (!email) {
-      return NextResponse.json(
-        { ok: false, error: "Email is required." },
-        { status: 400 },
-      );
+      return publicJson({ ok: false, error: "Email is required." }, { status: 400 });
     }
 
     const reg = await getRegistration(paddleId);
@@ -74,7 +71,7 @@ export async function POST(
     };
 
     if (!reg) {
-      return NextResponse.json(generic);
+      return publicJson(generic);
     }
 
     const result = await issueOwnershipCode({
@@ -86,20 +83,15 @@ export async function POST(
 
     if (!result.ok) {
       if (result.emailDown) {
-        return NextResponse.json(
-          { ok: false, error: result.error },
-          { status: 503 },
-        );
+        return publicJson({ ok: false, error: result.error }, { status: 503 });
       }
-      // Email mismatch — same outer shape to avoid enumeration
-      return NextResponse.json(generic);
+      return publicJson(generic);
     }
 
-    // Never return the code in JSON
-    return NextResponse.json(generic);
+    return publicJson(generic);
   } catch (error) {
     console.error("claim request-code error", error);
-    return NextResponse.json(
+    return publicJson(
       { ok: false, error: "Server error requesting code." },
       { status: 500 },
     );

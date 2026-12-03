@@ -2,9 +2,13 @@ import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { PGlite } from "@electric-sql/pglite";
 import pg from "pg";
+import { assertEmailConfiguredForHosted } from "./mail";
 import { ensureSeeded } from "./seed";
 
 const databaseUrl = process.env.DATABASE_URL?.trim() ?? "";
+
+// Hosted apps must have outbound email before serving ownership flows
+assertEmailConfiguredForHosted();
 
 type GlobalDb = {
   __vetraPgPool?: pg.Pool;

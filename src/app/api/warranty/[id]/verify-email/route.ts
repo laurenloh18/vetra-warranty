@@ -1,5 +1,5 @@
-import { NextRequest, NextResponse } from "next/server";
-import { isEmailConfigured } from "@/lib/mail";
+import { NextRequest } from "next/server";
+import { isEmailConfigured, publicJson } from "@/lib/mail";
 import { consumeOwnershipCode, issueOwnershipCode } from "@/lib/ownership";
 import {
   getRegistration,
@@ -25,7 +25,7 @@ export async function POST(
     windowMs: WINDOW_MS,
   });
   if (!ipLimit.ok) {
-    return NextResponse.json(
+    return publicJson(
       { ok: false, error: "Too many attempts. Try again later." },
       { status: 429 },
     );
@@ -40,15 +40,12 @@ export async function POST(
     const email = String(body.email || "").trim();
     const action = body.action === "confirm" ? "confirm" : "request";
     if (!email) {
-      return NextResponse.json(
-        { ok: false, error: "Email is required." },
-        { status: 400 },
-      );
+      return publicJson({ ok: false, error: "Email is required." }, { status: 400 });
     }
 
     const reg = await getRegistration(paddleId);
     if (!reg) {
-      return NextResponse.json(
+      return publicJson(
         { ok: false, error: "Registration not found." },
         { status: 404 },
       );
@@ -56,11 +53,11 @@ export async function POST(
 
     if (action === "request") {
       if (!isEmailConfigured()) {
-        return NextResponse.json(
+        return publicJson(
           {
             ok: false,
             error:
-              "Email delivery is not configured (RESEND_API_KEY). Ask Vetra staff to finish email setup.",
+              "Email delivery is not configured (RESEND_API_KEY / EMAIL_FROM). Ask Vetra staff to finish email setup.",
           },
           { status: 503 },
         );
@@ -71,7 +68,7 @@ export async function POST(
         windowMs: WINDOW_MS,
       });
       if (!paddleLimit.ok) {
-        return NextResponse.json(
+        return publicJson(
           { ok: false, error: "Too many verification emails for this paddle." },
           { status: 429 },
         );
@@ -84,19 +81,15 @@ export async function POST(
       });
       if (!result.ok) {
         if (result.emailDown) {
-          return NextResponse.json(
-            { ok: false, error: result.error },
-            { status: 503 },
-          );
+          return publicJson({ ok: false, error: result.error }, { status: 503 });
         }
-        return NextResponse.json({
+        return publicJson({
           ok: true,
           message:
             "If that email matches the registration, a verification code was emailed.",
         });
       }
-      // Never return the code in JSON
-      return NextResponse.json({
+      return publicJson({
         ok: true,
         message:
           "If that email matches the registration, a verification code was emailed.",
@@ -109,15 +102,15 @@ export async function POST(
       windowMs: WINDOW_MS,
     });
     if (!confirmLimit.ok) {
-      return NextResponse.json(
+      return publicJson(
         { ok: false, error: "Too many code attempts. Try again later." },
         { status: 429 },
       );
     }
 
-    const code = String(body.code || "").trim();
-    if (!code) {
-      return NextResponse.json(
+    const submitted = String(body.code || "").trim();
+    if (!submitted) {
+      return publicJson(
         { ok: false, error: "Verification code is required." },
         { status: 400 },
       );
@@ -126,19 +119,19 @@ export async function POST(
       paddleId,
       email,
       purpose: "email_verify",
-      code,
+      code: submitted,
     });
     if (!ok) {
-      return NextResponse.json(
+      return publicJson(
         { ok: false, error: "Invalid or expired verification code." },
         { status: 400 },
       );
     }
     await markRegistrationEmailVerified(paddleId);
-    return NextResponse.json({ ok: true });
+    return publicJson({ ok: true });
   } catch (error) {
     console.error("verify-email error", error);
-    return NextResponse.json(
+    return publicJson(
       { ok: false, error: "Server error verifying email." },
       { status: 500 },
     );

@@ -1,7 +1,10 @@
-import { NextRequest, NextResponse } from "next/server";
-import { isEmailConfigured } from "@/lib/mail";
+import { NextRequest } from "next/server";
+import { isEmailConfigured, publicJson } from "@/lib/mail";
 import { issueOwnershipCode } from "@/lib/ownership";
-import { registerPaddle } from "@/lib/paddles";
+import {
+  abortPendingRegistration,
+  registerPaddle,
+} from "@/lib/paddles";
 import {
   checkRateLimit,
   clientIp,
@@ -31,7 +34,7 @@ export async function POST(
     windowMs: WINDOW_MS,
   });
   if (!ipLimit.ok) {
-    return NextResponse.json(
+    return publicJson(
       { ok: false, error: "Too many registration attempts. Try again later." },
       {
         status: 429,
@@ -45,7 +48,7 @@ export async function POST(
     windowMs: WINDOW_MS,
   });
   if (!paddleLimit.ok) {
-    return NextResponse.json(
+    return publicJson(
       { ok: false, error: "Too many attempts for this paddle. Try again later." },
       {
         status: 429,
@@ -56,11 +59,11 @@ export async function POST(
 
   try {
     if (!isEmailConfigured()) {
-      return NextResponse.json(
+      return publicJson(
         {
           ok: false,
           error:
-            "Email delivery is not configured (RESEND_API_KEY). Registration cannot complete until Vetra staff finishes email setup.",
+            "Email delivery is not configured (RESEND_API_KEY / EMAIL_FROM). Registration cannot complete until Vetra staff finishes email setup.",
         },
         { status: 503 },
       );
@@ -83,14 +86,14 @@ export async function POST(
       !customerEmail ||
       !(receipt instanceof File)
     ) {
-      return NextResponse.json(
+      return publicJson(
         { ok: false, error: "Missing required fields." },
         { status: 400 },
       );
     }
 
     if (receipt.size > MAX_BYTES) {
-      return NextResponse.json(
+      return publicJson(
         { ok: false, error: "Receipt must be under 8MB." },
         { status: 400 },
       );
@@ -98,7 +101,7 @@ export async function POST(
 
     const mime = normalizeImageMime(receipt.type);
     if (!mime) {
-      return NextResponse.json(
+      return publicJson(
         {
           ok: false,
           error: "Receipt must be a JPEG, PNG, WebP, or GIF image.",
@@ -109,7 +112,7 @@ export async function POST(
 
     const buf = Buffer.from(await receipt.arrayBuffer());
     if (!looksLikeAllowedImage(buf, mime)) {
-      return NextResponse.json(
+      return publicJson(
         { ok: false, error: "Receipt file does not match an allowed image type." },
         { status: 400 },
       );
@@ -129,7 +132,7 @@ export async function POST(
     });
 
     if (!result.ok) {
-      return NextResponse.json(result, {
+      return publicJson(result as unknown as Record<string, unknown>, {
         status: result.blocked ? 403 : 400,
       });
     }
@@ -142,30 +145,27 @@ export async function POST(
     });
 
     if (!verify.ok) {
-      return NextResponse.json(
+      await abortPendingRegistration(id);
+      return publicJson(
         {
           ok: false,
           error:
             verify.error ||
-            "Registration saved as pending, but the verification email could not be sent. Contact Vetra staff.",
-          pendingVerification: true,
-          emailDown: Boolean(verify.emailDown),
+            "Could not send verification email. Registration was not completed.",
         },
         { status: verify.emailDown ? 503 : 400 },
       );
     }
 
-    // Never include the verification code in the HTTP response
-    return NextResponse.json({
+    return publicJson({
       ok: true,
       flags: result.flags,
-      warrantyEndsAt: result.registration.warranty_ends_at,
       pendingVerification: true,
       message: "Check your email for a verification code to activate warranty.",
     });
   } catch (error) {
     console.error("register error", error);
-    return NextResponse.json(
+    return publicJson(
       { ok: false, error: "Server error during registration." },
       { status: 500 },
     );

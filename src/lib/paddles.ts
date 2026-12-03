@@ -222,6 +222,19 @@ export async function registerPaddle(
   return { ok: true, registration: registration!, flags: softFlags };
 }
 
+/** Undo a pending registration when verification email could not be sent. */
+export async function abortPendingRegistration(paddleId: string): Promise<void> {
+  const id = paddleId.toUpperCase();
+  await sql(`delete from ownership_codes where paddle_id = $1`, [id]);
+  await sql(`delete from registrations where paddle_id = $1`, [id]);
+  await sql(`update paddles set status = 'unregistered' where id = $1`, [id]);
+  await sql(
+    `insert into paddle_events (paddle_id, event_type, detail)
+     values ($1, $2, $3)`,
+    [id, "registration_aborted", "Rolled back — verification email not sent"],
+  );
+}
+
 export async function markRegistrationEmailVerified(
   paddleId: string,
 ): Promise<boolean> {

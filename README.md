@@ -144,8 +144,8 @@ Also forward `/api/retailers`, `/api/warranty/`, and `/api/staff/` (staff can st
 | `STAFF_BOOTSTRAP_NAME` | First staff display name (optional) |
 | `STAFF_BOOTSTRAP_PASSWORD` | First staff password (hashed on insert; prefer secrets store) |
 | `STAFF_BOOTSTRAP_PASSWORD_HASH` | Alternate: bcrypt hash instead of plaintext password |
-| `RESEND_API_KEY` | **Required for hosted** — Resend API key; verification/claim codes are emailed only (never returned in the browser) |
-| `EMAIL_FROM` | Resend From address (e.g. `Vetra Warranty <warranty@yourdomain.com>`). Must be a verified sender/domain in Resend. |
+| `RESEND_API_KEY` | **Required for hosted** — Resend API key; verification/claim codes are emailed only (never returned in HTTP/JSON) |
+| `EMAIL_FROM` | **Required for hosted** — verified Resend From address (e.g. `Vetra Warranty <warranty@yourdomain.com>`) |
 | `PUBLIC_WARRANTY_BASE` | Defaults to `https://www.vetrapickleball.com/warranty` |
 
 ### Email setup (Lauren) — Resend
