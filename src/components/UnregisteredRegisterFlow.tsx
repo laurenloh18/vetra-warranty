@@ -92,10 +92,6 @@ export function UnregisteredRegisterFlow({
           <h2 className="font-display scan-panel__title">
             Register warranty (MY)
           </h2>
-          <p className="scan-panel__lede">
-            Malaysia registration: pick an authorized retailer and upload your
-            receipt. Warranty activates when you submit while signed in.
-          </p>
           <RegisterForm paddleId={paddleId} customer={customer} />
         </section>
       ) : null}

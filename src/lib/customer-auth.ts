@@ -1,12 +1,14 @@
 import { cookies } from "next/headers";
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { hashPassword, verifyPasswordOrDummy } from "./auth-hash";
+import { validateCustomerPassword } from "./customer-password";
 import { checkRateLimit, clientIp } from "./rate-limit";
 import { sql, sqlOne } from "./db";
 
+export { CUSTOMER_PASSWORD_RULES, validateCustomerPassword } from "./customer-password";
+
 const COOKIE = "vetra_customer_session";
 const SESSION_DAYS = 30;
-const MIN_PASSWORD_LEN = 8;
 
 type GlobalAuth = {
   __vetraEphemeralCustomerSecret?: string;
@@ -94,32 +96,6 @@ async function setSessionCookie(session: CustomerSession): Promise<void> {
     path: "/",
     maxAge: SESSION_DAYS * 24 * 60 * 60,
   });
-}
-
-export function validateCustomerPassword(
-  password: string,
-): { ok: true } | { ok: false; error: string } {
-  if (password.length < MIN_PASSWORD_LEN) {
-    return {
-      ok: false,
-      error: `Password must be at least ${MIN_PASSWORD_LEN} characters.`,
-    };
-  }
-  // Block a few obviously demo / placeholder passwords
-  const lowered = password.toLowerCase();
-  const banned = [
-    "password",
-    "password1",
-    "password123",
-    "vetra123",
-    "vetrawarranty2026!",
-    "changeme",
-    "12345678",
-  ];
-  if (banned.includes(lowered)) {
-    return { ok: false, error: "Choose a stronger password." };
-  }
-  return { ok: true };
 }
 
 export async function signupCustomer(input: {

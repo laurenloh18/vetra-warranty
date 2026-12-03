@@ -58,7 +58,7 @@ export function ClaimForm({
   if (done) {
     return (
       <div className="scan-banner" role="status">
-        Claim submitted. Vetra staff will review it shortly.
+        Your claim has been submitted. We&apos;ll be in contact soon.
       </div>
     );
   }

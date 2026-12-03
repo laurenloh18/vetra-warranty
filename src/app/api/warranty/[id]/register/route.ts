@@ -171,7 +171,7 @@ export async function POST(
       ok: true,
       flags: result.flags,
       activated: true,
-      message: "Warranty registration complete.",
+      message: "You're all set! Your warranty is now registered.",
     });
   } catch (error) {
     console.error("register error", error);

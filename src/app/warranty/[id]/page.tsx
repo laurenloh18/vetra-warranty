@@ -140,7 +140,7 @@ export default async function WarrantyPaddlePage({
           </div>
           {justRegistered ? (
             <p className="anim-rise-late scan-banner">
-              Warranty registration complete for your Vetra account.
+              You&apos;re all set! Your warranty is now registered.
             </p>
           ) : null}
 
@@ -219,9 +219,6 @@ export default async function WarrantyPaddlePage({
                   Flagged for Vetra staff review.
                 </p>
               ) : null}
-              <p className="mt-4 text-sm text-white/45">
-                Owner identity and purchase details stay private to Vetra staff.
-              </p>
             </section>
 
             <section id="claim" className="scan-panel anim-rise-late">

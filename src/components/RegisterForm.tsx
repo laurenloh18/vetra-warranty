@@ -198,8 +198,7 @@ export function RegisterForm({
         {loading ? "Activating…" : "Activate 6-month warranty"}
       </button>
       <p className="text-sm text-muted">
-        Warranty starts on your purchase date and runs for 6 months. Unauthorized
-        retailers are blocked; unusual cases are flagged for Vetra staff.
+        Warranty starts on your purchase date and runs for 6 months.
       </p>
     </form>
   );

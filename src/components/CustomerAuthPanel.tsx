@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { CUSTOMER_PASSWORD_RULES } from "@/lib/customer-password";
 
 export type CustomerInfo = {
   id: number;
@@ -62,8 +63,7 @@ export function CustomerAuthPanel({
         {mode === "signup" ? "Create Vetra account" : "Sign in"}
       </h2>
       <p className="scan-panel__lede">
-        Warranty registration uses your Vetra customer account (email +
-        password).
+        Warranty registration uses your Vetra customer account.
       </p>
       <div className="mb-5 flex gap-2">
         <button
@@ -124,6 +124,9 @@ export function CustomerAuthPanel({
               mode === "signup" ? "new-password" : "current-password"
             }
           />
+          {mode === "signup" ? (
+            <p className="mt-2 text-sm text-white/55">{CUSTOMER_PASSWORD_RULES}</p>
+          ) : null}
         </div>
         {error ? (
           <div className="rounded-2xl border border-danger/30 bg-danger/10 px-4 py-3 text-sm text-danger">
