@@ -55,7 +55,7 @@ export default async function WarrantyPaddlePage({
 
   const genuineLine = revoked
     ? "This paddle ID has been revoked by Vetra and cannot be registered."
-    : "This is a genuine Vetra Pickleball Paddle.";
+    : "This is a genuine Vetra Pickleball Paddle. Register your warranty now.";
 
   const statusLabel = revoked
     ? "Revoked"
