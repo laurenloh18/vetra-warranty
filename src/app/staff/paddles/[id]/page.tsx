@@ -126,10 +126,10 @@ export default async function StaffPaddlePage({ params }: Props) {
                       <a
                         className="font-semibold underline"
                         href={`/api/staff/receipt/${paddle.id}`}
-                        target="_blank"
+                        download
                         rel="noreferrer"
                       >
-                        View {registration.receipt_filename}
+                        Download {registration.receipt_filename}
                       </a>
                     </dd>
                   </div>

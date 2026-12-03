@@ -1,15 +1,52 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClaim } from "@/lib/paddles";
+import { checkRateLimit, clientIp } from "@/lib/rate-limit";
+import {
+  looksLikeAllowedImage,
+  normalizeImageMime,
+} from "@/lib/uploads";
 
 export const dynamic = "force-dynamic";
 
 const MAX_BYTES = 8 * 1024 * 1024;
+const WINDOW_MS = 60 * 60 * 1000;
 
 export async function POST(
   req: NextRequest,
   ctx: { params: Promise<{ id: string }> },
 ) {
   const { id } = await ctx.params;
+  const ip = clientIp(req);
+
+  const ipLimit = checkRateLimit({
+    key: `claim:ip:${ip}`,
+    limit: 20,
+    windowMs: WINDOW_MS,
+  });
+  if (!ipLimit.ok) {
+    return NextResponse.json(
+      { ok: false, error: "Too many claim attempts. Try again later." },
+      {
+        status: 429,
+        headers: { "Retry-After": String(ipLimit.retryAfterSec) },
+      },
+    );
+  }
+  const paddleLimit = checkRateLimit({
+    key: `claim:paddle:${id}`,
+    limit: 10,
+    windowMs: WINDOW_MS,
+  });
+  if (!paddleLimit.ok) {
+    return NextResponse.json(
+      { ok: false, error: "Too many claims for this paddle. Try again later." },
+      {
+        status: 429,
+        headers: { "Retry-After": String(paddleLimit.retryAfterSec) },
+      },
+    );
+  }
+
   try {
     const form = await req.formData();
     const customerName = String(form.get("customerName") || "");
@@ -34,9 +71,29 @@ export async function POST(
           { status: 400 },
         );
       }
+      const mime = normalizeImageMime(photo.type);
+      if (!mime) {
+        return NextResponse.json(
+          {
+            ok: false,
+            error: "Photo must be a JPEG, PNG, WebP, or GIF image.",
+          },
+          { status: 400 },
+        );
+      }
+      const buf = Buffer.from(await photo.arrayBuffer());
+      if (!looksLikeAllowedImage(buf, mime)) {
+        return NextResponse.json(
+          {
+            ok: false,
+            error: "Photo file does not match an allowed image type.",
+          },
+          { status: 400 },
+        );
+      }
       photoFilename = photo.name || "photo";
-      photoMime = photo.type || "application/octet-stream";
-      photoData = Buffer.from(await photo.arrayBuffer());
+      photoMime = mime;
+      photoData = buf;
     }
 
     const result = await createClaim({

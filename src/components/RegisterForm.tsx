@@ -158,7 +158,7 @@ export function RegisterForm({ paddleId }: { paddleId: string }) {
           <input
             id="receipt"
             type="file"
-            accept="image/*,application/pdf"
+            accept="image/jpeg,image/png,image/webp,image/gif"
             onChange={(e) => setReceipt(e.target.files?.[0] ?? null)}
             required
           />

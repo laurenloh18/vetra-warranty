@@ -9,10 +9,15 @@ const COOKIE = "vetra_staff_session";
 const SESSION_DAYS = 7;
 
 function sessionSecret(): string {
-  return (
-    process.env.STAFF_SESSION_SECRET?.trim() ||
-    "vetra-demo-session-secret-change-me"
-  );
+  const fromEnv = process.env.STAFF_SESSION_SECRET?.trim();
+  if (fromEnv) return fromEnv;
+  if (process.env.NODE_ENV === "production") {
+    throw new Error(
+      "STAFF_SESSION_SECRET must be set in production",
+    );
+  }
+  // Local/dev only — never used when NODE_ENV is production
+  return "vetra-local-dev-session-secret";
 }
 
 type SessionPayload = {

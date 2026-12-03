@@ -32,17 +32,22 @@ On first boot the app:
 
 1. Applies `migrations/*.sql` (PGlite locally)
 2. Seeds Malaysia retailers (+ Vetra Official Online) from `data/seed/retailers.json`
-3. Creates demo staff user
+3. Optionally creates a staff user **only** when bootstrap env vars are set (no password is baked into the app)
 4. Generates the first factory batch of **2,000** unique paddle IDs
 
-## Demo staff credentials (changeable)
+## Staff bootstrap (local or first publish)
 
-| Field    | Value                         |
-|----------|-------------------------------|
-| Email    | `lauren@vetrapickleball.com`  |
-| Password | `VetraWarranty2026!`          |
+No demo password ships in the repository. Create the first staff user with env vars:
 
-Change by updating the seeded user in the database (or re-seed after clearing `staff_users`). Set `STAFF_SESSION_SECRET` in production for signed session cookies.
+```bash
+export STAFF_BOOTSTRAP_EMAIL="you@example.com"
+export STAFF_BOOTSTRAP_NAME="Your Name"
+export STAFF_BOOTSTRAP_PASSWORD="choose-a-strong-password"
+# Or set STAFF_BOOTSTRAP_PASSWORD_HASH to a bcrypt hash instead of plaintext password
+env -u DATABASE_URL npm run dev
+```
+
+In production, set the same bootstrap vars (or insert staff in the database) plus a strong `STAFF_SESSION_SECRET`. Production refuses to start staff sessions if `STAFF_SESSION_SECRET` is missing.
 
 ## Customer flows
 
@@ -134,7 +139,11 @@ Also forward `/api/retailers`, `/api/warranty/`, and `/api/staff/` (staff can st
 |------|---------|
 | `DATABASE_URL` | Postgres (set by publish-app). Leave unset locally. |
 | `DATABASE_URL_UNPOOLED` | Optional direct URL for migrations |
-| `STAFF_SESSION_SECRET` | Cookie signing secret (change in production) |
+| `STAFF_SESSION_SECRET` | Cookie signing secret (**required** in production) |
+| `STAFF_BOOTSTRAP_EMAIL` | First staff email when `staff_users` is empty |
+| `STAFF_BOOTSTRAP_NAME` | First staff display name (optional) |
+| `STAFF_BOOTSTRAP_PASSWORD` | First staff password (hashed on insert; prefer secrets store) |
+| `STAFF_BOOTSTRAP_PASSWORD_HASH` | Alternate: bcrypt hash instead of plaintext password |
 | `PUBLIC_WARRANTY_BASE` | Defaults to `https://www.vetrapickleball.com/warranty` |
 
 ## Scripts

@@ -1,15 +1,52 @@
 import { NextRequest, NextResponse } from "next/server";
 import { registerPaddle } from "@/lib/paddles";
+import { checkRateLimit, clientIp } from "@/lib/rate-limit";
+import {
+  looksLikeAllowedImage,
+  normalizeImageMime,
+} from "@/lib/uploads";
 
 export const dynamic = "force-dynamic";
 
 const MAX_BYTES = 8 * 1024 * 1024;
+const WINDOW_MS = 60 * 60 * 1000;
 
 export async function POST(
   req: NextRequest,
   ctx: { params: Promise<{ id: string }> },
 ) {
   const { id } = await ctx.params;
+  const ip = clientIp(req);
+
+  const ipLimit = checkRateLimit({
+    key: `register:ip:${ip}`,
+    limit: 10,
+    windowMs: WINDOW_MS,
+  });
+  if (!ipLimit.ok) {
+    return NextResponse.json(
+      { ok: false, error: "Too many registration attempts. Try again later." },
+      {
+        status: 429,
+        headers: { "Retry-After": String(ipLimit.retryAfterSec) },
+      },
+    );
+  }
+  const paddleLimit = checkRateLimit({
+    key: `register:paddle:${id}`,
+    limit: 5,
+    windowMs: WINDOW_MS,
+  });
+  if (!paddleLimit.ok) {
+    return NextResponse.json(
+      { ok: false, error: "Too many attempts for this paddle. Try again later." },
+      {
+        status: 429,
+        headers: { "Retry-After": String(paddleLimit.retryAfterSec) },
+      },
+    );
+  }
+
   try {
     const form = await req.formData();
     const country = String(form.get("country") || "");
@@ -41,7 +78,25 @@ export async function POST(
       );
     }
 
+    const mime = normalizeImageMime(receipt.type);
+    if (!mime) {
+      return NextResponse.json(
+        {
+          ok: false,
+          error: "Receipt must be a JPEG, PNG, WebP, or GIF image.",
+        },
+        { status: 400 },
+      );
+    }
+
     const buf = Buffer.from(await receipt.arrayBuffer());
+    if (!looksLikeAllowedImage(buf, mime)) {
+      return NextResponse.json(
+        { ok: false, error: "Receipt file does not match an allowed image type." },
+        { status: 400 },
+      );
+    }
+
     const result = await registerPaddle({
       paddleId: id,
       country,
@@ -51,7 +106,7 @@ export async function POST(
       customerEmail,
       customerPhone,
       receiptFilename: receipt.name || "receipt",
-      receiptMime: receipt.type || "application/octet-stream",
+      receiptMime: mime,
       receiptData: buf,
     });
 

@@ -1,6 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getStaffSession } from "@/lib/auth";
 import { getReceipt } from "@/lib/paddles";
+import {
+  ALLOWED_IMAGE_MIME,
+  normalizeImageMime,
+  safeAttachmentFilename,
+} from "@/lib/uploads";
 
 export const dynamic = "force-dynamic";
 
@@ -18,10 +23,21 @@ export async function GET(
     return NextResponse.json({ error: "No receipt" }, { status: 404 });
   }
   const data = Buffer.from(receipt.receipt_data);
+  const safeMime = normalizeImageMime(receipt.receipt_mime);
+  // Never serve HTML/SVG/unknown as navigable content — download only
+  const contentType =
+    safeMime && ALLOWED_IMAGE_MIME.has(safeMime)
+      ? safeMime
+      : "application/octet-stream";
+  const filename = safeAttachmentFilename(receipt.receipt_filename);
+
   return new NextResponse(data, {
     headers: {
-      "Content-Type": receipt.receipt_mime || "application/octet-stream",
-      "Content-Disposition": `inline; filename="${receipt.receipt_filename || "receipt"}"`,
+      "Content-Type": contentType,
+      "Content-Disposition": `attachment; filename="${filename}"`,
+      "X-Content-Type-Options": "nosniff",
+      "Content-Security-Policy": "default-src 'none'; sandbox",
+      "Cache-Control": "private, no-store",
     },
   });
 }

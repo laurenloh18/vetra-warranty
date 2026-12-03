@@ -95,7 +95,7 @@ export function ClaimForm({
           <input
             id="claim-photo"
             type="file"
-            accept="image/*"
+            accept="image/jpeg,image/png,image/webp,image/gif"
             onChange={(e) => setPhoto(e.target.files?.[0] ?? null)}
           />
         </div>

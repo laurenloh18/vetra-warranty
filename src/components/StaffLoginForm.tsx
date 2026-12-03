@@ -5,7 +5,7 @@ import { useState } from "react";
 
 export function StaffLoginForm() {
   const router = useRouter();
-  const [email, setEmail] = useState("lauren@vetrapickleball.com");
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
