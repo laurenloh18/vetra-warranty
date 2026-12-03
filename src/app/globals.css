@@ -316,7 +316,7 @@ textarea {
   width: 100%;
   max-width: 28rem;
   margin: 0 auto;
-  padding: 0.5rem 1.25rem 2.5rem;
+  padding: 0.5rem 1.25rem 4rem;
   display: flex;
   flex-direction: column;
   gap: 1.75rem;
@@ -446,8 +446,7 @@ textarea {
   padding: 1.35rem 1.2rem 1.5rem;
   border-radius: 1.35rem;
   border: 1px solid var(--scan-line);
-  background: rgba(18, 18, 20, 0.72);
-  backdrop-filter: blur(10px);
+  background: #121214;
 }
 
 .scan-panel__title {
