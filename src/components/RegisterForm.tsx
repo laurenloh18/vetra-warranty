@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import { parsePurchaseDateInput } from "@/lib/warranty";
 
 type RetailerOption = {
   id: number;
@@ -12,6 +13,13 @@ type RetailerOption = {
 
 /** Malaysia-only registration — other regions redirect via RegionChooser. */
 const REGISTER_COUNTRY = "MY" as const;
+
+function formatPurchaseDateInput(raw: string): string {
+  const digits = raw.replace(/\D/g, "").slice(0, 8);
+  if (digits.length <= 2) return digits;
+  if (digits.length <= 4) return `${digits.slice(0, 2)}/${digits.slice(2)}`;
+  return `${digits.slice(0, 2)}/${digits.slice(2, 4)}/${digits.slice(4)}`;
+}
 
 export function RegisterForm({ paddleId }: { paddleId: string }) {
   const router = useRouter();
@@ -62,12 +70,17 @@ export function RegisterForm({ paddleId }: { paddleId: string }) {
       setError("Please select an authorized retailer.");
       return;
     }
+    const purchaseDateIso = parsePurchaseDateInput(purchaseDate);
+    if (!purchaseDateIso) {
+      setError("Enter purchase date as dd/mm/yyyy.");
+      return;
+    }
     setLoading(true);
     try {
       const body = new FormData();
       body.set("country", REGISTER_COUNTRY);
       body.set("retailerId", retailerId);
-      body.set("purchaseDate", purchaseDate);
+      body.set("purchaseDate", purchaseDateIso);
       body.set("customerName", customerName);
       body.set("customerEmail", customerEmail);
       body.set("customerPhone", customerPhone);
@@ -132,11 +145,17 @@ export function RegisterForm({ paddleId }: { paddleId: string }) {
           <label htmlFor="purchaseDate">Purchase date</label>
           <input
             id="purchaseDate"
-            type="date"
+            type="text"
+            inputMode="numeric"
+            placeholder="dd/mm/yyyy"
+            autoComplete="off"
             value={purchaseDate}
-            onChange={(e) => setPurchaseDate(e.target.value)}
+            onChange={(e) =>
+              setPurchaseDate(formatPurchaseDateInput(e.target.value))
+            }
             required
-            max={new Date().toISOString().slice(0, 10)}
+            pattern="\d{2}/\d{2}/\d{4}"
+            maxLength={10}
           />
         </div>
         <div className="field">

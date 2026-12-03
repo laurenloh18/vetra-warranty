@@ -15,6 +15,7 @@ import {
   looksLikeAllowedImage,
   normalizeImageMime,
 } from "@/lib/uploads";
+import { parsePurchaseDateInput } from "@/lib/warranty";
 
 export const dynamic = "force-dynamic";
 
@@ -73,7 +74,8 @@ export async function POST(
     const form = await req.formData();
     const country = normalizeCountryCode(String(form.get("country") || ""));
     const retailerId = Number(form.get("retailerId"));
-    const purchaseDate = String(form.get("purchaseDate") || "");
+    const purchaseDateRaw = String(form.get("purchaseDate") || "");
+    const purchaseDate = parsePurchaseDateInput(purchaseDateRaw);
     const customerName = String(form.get("customerName") || "");
     const customerEmail = String(form.get("customerEmail") || "");
     const customerPhone = String(form.get("customerPhone") || "");
@@ -82,7 +84,7 @@ export async function POST(
     if (
       !country ||
       !retailerId ||
-      !purchaseDate ||
+      !purchaseDateRaw ||
       !customerName ||
       !customerEmail ||
       !(receipt instanceof File)
@@ -93,6 +95,16 @@ export async function POST(
           error: country
             ? "Missing required fields."
             : "Choose a valid purchase country / region.",
+        },
+        { status: 400 },
+      );
+    }
+
+    if (!purchaseDate) {
+      return publicJson(
+        {
+          ok: false,
+          error: "Purchase date must be a valid date as dd/mm/yyyy.",
         },
         { status: 400 },
       );
