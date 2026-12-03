@@ -1,9 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
+import { isEmailConfigured } from "@/lib/mail";
+import { consumeOwnershipCode, issueOwnershipCode } from "@/lib/ownership";
 import {
   getRegistration,
   markRegistrationEmailVerified,
 } from "@/lib/paddles";
-import { consumeOwnershipCode, issueOwnershipCode } from "@/lib/ownership";
 import { checkRateLimit, clientIp, normalizePaddleKey } from "@/lib/rate-limit";
 
 export const dynamic = "force-dynamic";
@@ -54,9 +55,19 @@ export async function POST(
     }
 
     if (action === "request") {
+      if (!isEmailConfigured()) {
+        return NextResponse.json(
+          {
+            ok: false,
+            error:
+              "Email delivery is not configured (RESEND_API_KEY). Ask Vetra staff to finish email setup.",
+          },
+          { status: 503 },
+        );
+      }
       const paddleLimit = checkRateLimit({
         key: `verify-email:paddle:${paddleId}`,
-        limit: 8,
+        limit: 5,
         windowMs: WINDOW_MS,
       });
       if (!paddleLimit.ok) {
@@ -72,19 +83,36 @@ export async function POST(
         registeredEmail: reg.customer_email,
       });
       if (!result.ok) {
+        if (result.emailDown) {
+          return NextResponse.json(
+            { ok: false, error: result.error },
+            { status: 503 },
+          );
+        }
         return NextResponse.json({
           ok: true,
           message:
-            "If that email matches the registration, a verification code was issued.",
+            "If that email matches the registration, a verification code was emailed.",
         });
       }
+      // Never return the code in JSON
       return NextResponse.json({
         ok: true,
         message:
-          "If that email matches the registration, a verification code was issued.",
-        delivered: result.delivered,
-        ...(result.code ? { code: result.code } : {}),
+          "If that email matches the registration, a verification code was emailed.",
       });
+    }
+
+    const confirmLimit = checkRateLimit({
+      key: `verify-email:confirm:${paddleId}:${email.toLowerCase()}`,
+      limit: 10,
+      windowMs: WINDOW_MS,
+    });
+    if (!confirmLimit.ok) {
+      return NextResponse.json(
+        { ok: false, error: "Too many code attempts. Try again later." },
+        { status: 429 },
+      );
     }
 
     const code = String(body.code || "").trim();

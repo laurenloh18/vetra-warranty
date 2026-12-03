@@ -1,33 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 
-export function VerifyEmailForm({
-  paddleId,
-  initialEmail = "",
-  initialCode = "",
-}: {
-  paddleId: string;
-  initialEmail?: string;
-  initialCode?: string;
-}) {
+export function VerifyEmailForm({ paddleId }: { paddleId: string }) {
   const router = useRouter();
-  const [email, setEmail] = useState(initialEmail);
-  const [code, setCode] = useState(initialCode);
-
-  useEffect(() => {
-    try {
-      const raw = sessionStorage.getItem(`vetra-verify:${paddleId}`);
-      if (!raw) return;
-      const parsed = JSON.parse(raw) as { email?: string; code?: string };
-      if (parsed.email) setEmail(parsed.email);
-      if (parsed.code) setCode(parsed.code);
-      sessionStorage.removeItem(`vetra-verify:${paddleId}`);
-    } catch {
-      /* ignore */
-    }
-  }, [paddleId]);
+  const [email, setEmail] = useState("");
+  const [code, setCode] = useState("");
   const [loading, setLoading] = useState(false);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -50,22 +29,17 @@ export function VerifyEmailForm({
       const data = (await res.json()) as {
         ok?: boolean;
         error?: string;
-        code?: string;
         message?: string;
       };
-      if (!res.ok || !data.ok) {
+      if (!res.ok || data.ok === false) {
         setError(data.error || "Could not request a code.");
         setSending(false);
         return;
       }
-      if (data.code) {
-        setCode(data.code);
-        setInfo(
-          "Verification code issued. Enter it below to confirm your email.",
-        );
-      } else {
-        setInfo(data.message || "Check your email for a verification code.");
-      }
+      setInfo(
+        data.message ||
+          "If that email matches, a verification code was emailed. Check your inbox.",
+      );
       setSending(false);
     } catch {
       setError("Network error. Please try again.");
@@ -111,7 +85,7 @@ export function VerifyEmailForm({
           />
         </div>
         <div className="field">
-          <label htmlFor="verify-code">Verification code</label>
+          <label htmlFor="verify-code">Code from email</label>
           <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
             <input
               id="verify-code"
@@ -128,7 +102,7 @@ export function VerifyEmailForm({
               disabled={sending}
               onClick={requestCode}
             >
-              {sending ? "Sending…" : "Send code"}
+              {sending ? "Sending…" : "Email me a code"}
             </button>
           </div>
         </div>

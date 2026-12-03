@@ -144,11 +144,25 @@ Also forward `/api/retailers`, `/api/warranty/`, and `/api/staff/` (staff can st
 | `STAFF_BOOTSTRAP_NAME` | First staff display name (optional) |
 | `STAFF_BOOTSTRAP_PASSWORD` | First staff password (hashed on insert; prefer secrets store) |
 | `STAFF_BOOTSTRAP_PASSWORD_HASH` | Alternate: bcrypt hash instead of plaintext password |
-| `RESEND_API_KEY` | Optional — email delivery for verification / claim codes |
-| `EMAIL_FROM` | Optional From address for Resend |
+| `RESEND_API_KEY` | **Required for hosted** — Resend API key; verification/claim codes are emailed only (never returned in the browser) |
+| `EMAIL_FROM` | Resend From address (e.g. `Vetra Warranty <warranty@yourdomain.com>`). Must be a verified sender/domain in Resend. |
 | `PUBLIC_WARRANTY_BASE` | Defaults to `https://www.vetrapickleball.com/warranty` |
 
-Registration stores a `pending` paddle until the owner confirms an email verification code — warranty is **not** active before that. Claims require verified registration plus a one-time claim code tied to the registration email. Public NFC pages never show owner name, email, retailer, or purchase-channel details.
+### Email setup (Lauren) — Resend
+
+Registration and claims **fail closed** until email works. Codes are never shown in the app UI.
+
+1. Create a free account at [resend.com](https://resend.com) and add/verify your sending domain (or use Resend’s test sender while testing).
+2. Create an API key in Resend → **API Keys**.
+3. In Cursor → this app’s **Secrets** (or the secure form the agent opens), set:
+   - `RESEND_API_KEY` = your Resend API key  
+   - `EMAIL_FROM` = a verified From address (example: `Vetra Warranty <warranty@vetrapickleball.com>`)
+4. Republish / redeploy so the published app picks up the secrets.
+5. Test: register a paddle → confirmation email arrives → enter the code on the NFC page.
+
+Without `RESEND_API_KEY`, the app returns **503** on register / “email me a code” with a clear setup message for staff.
+
+Registration stores a `pending` paddle until the owner confirms the emailed verification code — warranty is **not** active before that. Claims require verified registration plus a one-time claim code emailed to the registration address. Public NFC pages never show owner name, email, retailer, or purchase-channel details.
 
 ## Scripts
 

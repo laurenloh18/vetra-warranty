@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getRegistration } from "@/lib/paddles";
+import { isEmailConfigured } from "@/lib/mail";
 import { issueOwnershipCode } from "@/lib/ownership";
+import { getRegistration } from "@/lib/paddles";
 import { checkRateLimit, clientIp, normalizePaddleKey } from "@/lib/rate-limit";
 
 export const dynamic = "force-dynamic";
@@ -45,6 +46,17 @@ export async function POST(
   }
 
   try {
+    if (!isEmailConfigured()) {
+      return NextResponse.json(
+        {
+          ok: false,
+          error:
+            "Email delivery is not configured (RESEND_API_KEY). Claim codes cannot be sent until Vetra staff finishes email setup.",
+        },
+        { status: 503 },
+      );
+    }
+
     const body = (await req.json()) as { email?: string };
     const email = String(body.email || "").trim();
     if (!email) {
@@ -58,7 +70,7 @@ export async function POST(
     const generic = {
       ok: true as const,
       message:
-        "If that email owns this paddle’s registration, a verification code was issued.",
+        "If that email owns this paddle’s registration, a verification code was emailed.",
     };
 
     if (!reg) {
@@ -73,15 +85,18 @@ export async function POST(
     });
 
     if (!result.ok) {
-      // Same outer shape when email mismatches — avoid account enumeration
+      if (result.emailDown) {
+        return NextResponse.json(
+          { ok: false, error: result.error },
+          { status: 503 },
+        );
+      }
+      // Email mismatch — same outer shape to avoid enumeration
       return NextResponse.json(generic);
     }
 
-    return NextResponse.json({
-      ...generic,
-      delivered: result.delivered,
-      ...(result.code ? { code: result.code } : {}),
-    });
+    // Never return the code in JSON
+    return NextResponse.json(generic);
   } catch (error) {
     console.error("claim request-code error", error);
     return NextResponse.json(

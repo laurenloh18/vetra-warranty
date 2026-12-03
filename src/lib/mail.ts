@@ -1,16 +1,22 @@
+export function isEmailConfigured(): boolean {
+  return Boolean(process.env.RESEND_API_KEY?.trim());
+}
+
 /**
- * Optional transactional email. When unset, callers use in-band delivery
- * (dev code / verify link shown only after ownership checks).
+ * Send transactional email via Resend.
+ * Returns sent:false when RESEND_API_KEY is missing or the API call fails.
  */
 export async function sendPlainEmail(opts: {
   to: string;
   subject: string;
   text: string;
-}): Promise<{ sent: boolean }> {
+}): Promise<{ sent: boolean; reason?: string }> {
   const key = process.env.RESEND_API_KEY?.trim();
+  if (!key) {
+    return { sent: false, reason: "RESEND_API_KEY is not set" };
+  }
   const from =
     process.env.EMAIL_FROM?.trim() || "Vetra Warranty <onboarding@resend.dev>";
-  if (!key) return { sent: false };
 
   try {
     const res = await fetch("https://api.resend.com/emails", {
@@ -26,8 +32,13 @@ export async function sendPlainEmail(opts: {
         text: opts.text,
       }),
     });
-    return { sent: res.ok };
-  } catch {
-    return { sent: false };
+    if (!res.ok) {
+      console.error("resend error", res.status, await res.text().catch(() => ""));
+      return { sent: false, reason: "email_provider_error" };
+    }
+    return { sent: true };
+  } catch (error) {
+    console.error("resend exception", error);
+    return { sent: false, reason: "email_provider_error" };
   }
 }

@@ -1,6 +1,6 @@
 import { createHash, randomInt, timingSafeEqual } from "node:crypto";
 import { sql, sqlOne } from "./db";
-import { sendPlainEmail } from "./mail";
+import { isEmailConfigured, sendPlainEmail } from "./mail";
 
 function hashCode(code: string): string {
   return createHash("sha256").update(code).digest("hex");
@@ -10,7 +10,6 @@ function emailsEqual(a: string, b: string): boolean {
   const left = Buffer.from(a.trim().toLowerCase());
   const right = Buffer.from(b.trim().toLowerCase());
   if (left.length !== right.length) {
-    // Still do a compare against a padded buffer to reduce obvious branches
     const pad = Buffer.alloc(Math.max(left.length, right.length));
     try {
       timingSafeEqual(left.length >= right.length ? left : pad, pad);
@@ -22,25 +21,31 @@ function emailsEqual(a: string, b: string): boolean {
   return timingSafeEqual(left, right);
 }
 
+/**
+ * Issue a one-time ownership code. The plaintext code is emailed only —
+ * never returned to the HTTP caller (no JSON/HTML leak).
+ */
 export async function issueOwnershipCode(opts: {
   paddleId: string;
   email: string;
   purpose: "claim" | "email_verify";
   registeredEmail: string;
-}): Promise<
-  | {
-      ok: true;
-      delivered: "email" | "response";
-      code?: string;
-    }
-  | { ok: false; error: string }
-> {
+}): Promise<{ ok: true } | { ok: false; error: string; emailDown?: boolean }> {
   const paddleId = opts.paddleId.toUpperCase();
   if (!emailsEqual(opts.email, opts.registeredEmail)) {
     return {
       ok: false,
       error:
         "If that email owns this paddle’s registration, a code was sent. Otherwise check the address and try again.",
+    };
+  }
+
+  if (!isEmailConfigured()) {
+    return {
+      ok: false,
+      emailDown: true,
+      error:
+        "Email delivery is not configured (RESEND_API_KEY). Verification codes cannot be sent. Ask Vetra staff to finish setup.",
     };
   }
 
@@ -75,12 +80,16 @@ export async function issueOwnershipCode(opts: {
     text,
   });
 
-  if (mailed.sent) {
-    return { ok: true, delivered: "email" };
+  if (!mailed.sent) {
+    return {
+      ok: false,
+      emailDown: true,
+      error:
+        "Could not send the verification email. Try again later or contact Vetra staff.",
+    };
   }
 
-  // No mailer: return code only after email match (ownership = knowing registration email)
-  return { ok: true, delivered: "response", code };
+  return { ok: true };
 }
 
 export async function consumeOwnershipCode(opts: {

@@ -34,25 +34,16 @@ export function ClaimForm({ paddleId }: { paddleId: string }) {
         ok?: boolean;
         error?: string;
         message?: string;
-        code?: string;
-        delivered?: string;
       };
-      if (!res.ok || !data.ok) {
+      if (!res.ok || data.ok === false) {
         setError(data.error || "Could not request a code.");
         setSendingCode(false);
         return;
       }
-      if (data.code) {
-        setVerificationCode(data.code);
-        setInfo(
-          "Verification code issued. It was returned here because email delivery is not configured; enter it below.",
-        );
-      } else {
-        setInfo(
-          data.message ||
-            "If that email matches the registration, a code was sent.",
-        );
-      }
+      setInfo(
+        data.message ||
+          "If that email matches the registration, a code was emailed. Check your inbox.",
+      );
       setSendingCode(false);
     } catch {
       setError("Network error. Please try again.");
@@ -123,7 +114,7 @@ export function ClaimForm({ paddleId }: { paddleId: string }) {
           />
         </div>
         <div className="field md:col-span-2">
-          <label htmlFor="claim-code">Verification code</label>
+          <label htmlFor="claim-code">Verification code from email</label>
           <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
             <input
               id="claim-code"
@@ -140,7 +131,7 @@ export function ClaimForm({ paddleId }: { paddleId: string }) {
               disabled={sendingCode}
               onClick={requestCode}
             >
-              {sendingCode ? "Sending…" : "Send code"}
+              {sendingCode ? "Sending…" : "Email me a code"}
             </button>
           </div>
         </div>

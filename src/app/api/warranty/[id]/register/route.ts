@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import { registerPaddle } from "@/lib/paddles";
+import { isEmailConfigured } from "@/lib/mail";
 import { issueOwnershipCode } from "@/lib/ownership";
+import { registerPaddle } from "@/lib/paddles";
 import {
   checkRateLimit,
   clientIp,
@@ -54,6 +55,17 @@ export async function POST(
   }
 
   try {
+    if (!isEmailConfigured()) {
+      return NextResponse.json(
+        {
+          ok: false,
+          error:
+            "Email delivery is not configured (RESEND_API_KEY). Registration cannot complete until Vetra staff finishes email setup.",
+        },
+        { status: 503 },
+      );
+    }
+
     const form = await req.formData();
     const country = String(form.get("country") || "");
     const retailerId = Number(form.get("retailerId"));
@@ -129,13 +141,27 @@ export async function POST(
       registeredEmail: result.registration.customer_email,
     });
 
+    if (!verify.ok) {
+      return NextResponse.json(
+        {
+          ok: false,
+          error:
+            verify.error ||
+            "Registration saved as pending, but the verification email could not be sent. Contact Vetra staff.",
+          pendingVerification: true,
+          emailDown: Boolean(verify.emailDown),
+        },
+        { status: verify.emailDown ? 503 : 400 },
+      );
+    }
+
+    // Never include the verification code in the HTTP response
     return NextResponse.json({
       ok: true,
       flags: result.flags,
       warrantyEndsAt: result.registration.warranty_ends_at,
       pendingVerification: true,
-      verifyDelivered: verify.ok ? verify.delivered : undefined,
-      ...(verify.ok && verify.code ? { verifyCode: verify.code } : {}),
+      message: "Check your email for a verification code to activate warranty.",
     });
   } catch (error) {
     console.error("register error", error);

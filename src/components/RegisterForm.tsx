@@ -79,18 +79,12 @@ export function RegisterForm({ paddleId }: { paddleId: string }) {
         ok?: boolean;
         error?: string;
         flags?: string[];
-        verifyCode?: string;
+        message?: string;
       };
       if (!res.ok || !data.ok) {
         setError(data.error || "Registration failed.");
         setLoading(false);
         return;
-      }
-      if (data.verifyCode && typeof window !== "undefined") {
-        sessionStorage.setItem(
-          `vetra-verify:${paddleId}`,
-          JSON.stringify({ email: customerEmail, code: data.verifyCode }),
-        );
       }
       router.push(`/warranty/${paddleId}?registered=1`);
       router.refresh();
