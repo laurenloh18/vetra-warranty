@@ -53,7 +53,7 @@ In production, set the same bootstrap vars (or insert staff in the database) plu
 
 - `/warranty` — manual paddle ID lookup
 - `/warranty/{id}` — NFC landing: **Genuine** + unregistered **or** already registered
-- Register: country picker (MY, JP, PH, CN, HK, MO, US) → authorized retailer → purchase date → receipt → soft auto-activate **6 months from purchase date**
+- Register: country picker (MY, JP, PH, CN, HK, MO, US) → authorized retailer → purchase date → receipt → **email verification required** before warranty activates (6 months from purchase date)
 - Unauthorized retailers are **blocked**; duplicate / suspicious dates are **flagged** for staff
 - Registered paddles can submit a warranty claim on the same page
 
@@ -148,7 +148,7 @@ Also forward `/api/retailers`, `/api/warranty/`, and `/api/staff/` (staff can st
 | `EMAIL_FROM` | Optional From address for Resend |
 | `PUBLIC_WARRANTY_BASE` | Defaults to `https://www.vetrapickleball.com/warranty` |
 
-Registration soft-activates warranty dates but stays `pending_verification` until the owner confirms a code sent to (or issued for) the registration email. Claims require that verification plus a one-time claim code tied to the same email. Public NFC pages never show owner name/email.
+Registration stores a `pending` paddle until the owner confirms an email verification code — warranty is **not** active before that. Claims require verified registration plus a one-time claim code tied to the registration email. Public NFC pages never show owner name, email, retailer, or purchase-channel details.
 
 ## Scripts
 

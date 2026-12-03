@@ -32,8 +32,8 @@ export function normalizePaddleKey(id: string): string {
 }
 
 /**
- * Prefer platform client-IP headers. Do not trust leftmost X-Forwarded-For
- * alone (clients can spoof it); use rightmost hop only as a weak fallback.
+ * Client IP for rate limits. Prefer platform-set headers only.
+ * Never use X-Forwarded-For — clients can spoof it.
  */
 export function clientIp(req: { headers: Headers }): string {
   const trusted =
@@ -41,19 +41,8 @@ export function clientIp(req: { headers: Headers }): string {
     req.headers.get("true-client-ip")?.trim() ||
     req.headers.get("x-real-ip")?.trim() ||
     req.headers.get("fly-client-ip")?.trim() ||
-    req.headers.get("x-client-ip")?.trim();
+    req.headers.get("x-client-ip")?.trim() ||
+    req.headers.get("x-vercel-forwarded-for")?.split(",")[0]?.trim();
   if (trusted) return `plat:${trusted}`;
-
-  const xff = req.headers.get("x-forwarded-for");
-  if (xff) {
-    const parts = xff
-      .split(",")
-      .map((p) => p.trim())
-      .filter(Boolean);
-    if (parts.length > 0) {
-      // Rightmost = added by nearest trusted proxy when present
-      return `xff-last:${parts[parts.length - 1]}`;
-    }
-  }
   return "unknown";
 }

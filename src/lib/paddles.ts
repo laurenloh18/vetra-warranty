@@ -122,7 +122,7 @@ export async function registerPaddle(
         `Unauthorized retailer: ${retailer.name}`,
       ],
     );
-    if (paddle.status === "unregistered") {
+    if (paddle.status === "unregistered" || paddle.status === "pending") {
       await sql(`update paddles set status = 'flagged' where id = $1`, [
         paddleId,
       ]);
@@ -176,10 +176,8 @@ export async function registerPaddle(
     (f) =>
       f !== "unauthorized_retailer" && f !== "duplicate_registration_attempt",
   );
-  // Soft auto-activate coverage dates, but require email verification
+  // Do NOT activate until email verification — store as pending only
   softFlags.push("pending_verification");
-  const reviewFlags = softFlags.filter((f) => f !== "pending_verification");
-  const nextStatus = reviewFlags.length > 0 ? "flagged" : "registered";
 
   await sql(
     `insert into registrations (
@@ -207,19 +205,16 @@ export async function registerPaddle(
     ],
   );
 
-  await sql(`update paddles set status = $1 where id = $2`, [
-    nextStatus,
-    paddleId,
-  ]);
+  await sql(`update paddles set status = 'pending' where id = $1`, [paddleId]);
   await sql(
     `insert into paddle_events (paddle_id, event_type, detail)
      values ($1, $2, $3)`,
     [
       paddleId,
-      "registered",
+      "registration_pending",
       softFlags.length
-        ? `Auto-activated with flags: ${softFlags.join(", ")}`
-        : "Auto-activated",
+        ? `Awaiting email verification; flags: ${softFlags.join(", ")}`
+        : "Awaiting email verification",
     ],
   );
 
@@ -234,6 +229,7 @@ export async function markRegistrationEmailVerified(
   const reg = await getRegistration(id);
   if (!reg) return false;
   const nextFlags = (reg.flags || []).filter((f) => f !== "pending_verification");
+  const nextStatus = nextFlags.length > 0 ? "flagged" : "registered";
   await sql(
     `update registrations
      set email_verified_at = coalesce(email_verified_at, now()),
@@ -241,10 +237,17 @@ export async function markRegistrationEmailVerified(
      where paddle_id = $1`,
     [id, nextFlags],
   );
+  await sql(`update paddles set status = $1 where id = $2`, [nextStatus, id]);
   await sql(
     `insert into paddle_events (paddle_id, event_type, detail)
      values ($1, $2, $3)`,
-    [id, "email_verified", "Registration email verified"],
+    [
+      id,
+      "warranty_activated",
+      nextFlags.length
+        ? `Email verified; activated with flags: ${nextFlags.join(", ")}`
+        : "Email verified; warranty activated",
+    ],
   );
   return true;
 }
@@ -306,7 +309,13 @@ export async function clearPaddleFlag(
   staffEmail: string,
 ): Promise<void> {
   const reg = await getRegistration(paddleId);
-  const status = reg ? "registered" : "unregistered";
+  const status = !reg
+    ? "unregistered"
+    : reg.email_verified_at
+      ? (reg.flags || []).length > 0
+        ? "flagged"
+        : "registered"
+      : "pending";
   await sql(`update paddles set status = $1 where id = $2`, [
     status,
     paddleId.toUpperCase(),
@@ -368,9 +377,10 @@ export async function batchStats() {
   );
 }
 
-const MAX_CLAIMS_PER_PADDLE = 8;
+const MAX_CLAIMS_PER_PADDLE = 5;
 const MAX_CLAIM_PHOTO_BYTES = 2 * 1024 * 1024;
-const MAX_CLAIM_PHOTO_BYTES_PER_PADDLE = 8 * 1024 * 1024;
+const MAX_CLAIM_PHOTO_BYTES_PER_PADDLE = 4 * 1024 * 1024;
+const MAX_CLAIM_PHOTO_BYTES_GLOBAL = 100 * 1024 * 1024;
 
 export async function createClaim(input: {
   paddleId: string;
@@ -391,7 +401,7 @@ export async function createClaim(input: {
       error: "Only registered paddles can submit warranty claims.",
     };
   }
-  if (!reg.email_verified_at) {
+  if (!reg.email_verified_at || paddle.status === "pending") {
     return {
       ok: false,
       error: "Verify the registration email before submitting a claim.",
@@ -427,6 +437,18 @@ export async function createClaim(input: {
       return {
         ok: false,
         error: "Claim photo storage quota exceeded for this paddle.",
+      };
+    }
+    const globalUsed = await sqlOne<{ bytes: string | number }>(
+      `select coalesce(sum(octet_length(photo_data)), 0) as bytes from claims`,
+    );
+    if (
+      Number(globalUsed?.bytes ?? 0) + input.photoData.length >
+      MAX_CLAIM_PHOTO_BYTES_GLOBAL
+    ) {
+      return {
+        ok: false,
+        error: "Claim photo storage quota exceeded. Try again later.",
       };
     }
   }

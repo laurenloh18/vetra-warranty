@@ -2,6 +2,7 @@ export type CountryCode = "MY" | "JP" | "PH" | "CN" | "HK" | "MO" | "US";
 
 export type PaddleStatus =
   | "unregistered"
+  | "pending"
   | "registered"
   | "flagged"
   | "revoked";

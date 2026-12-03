@@ -30,7 +30,7 @@ create table if not exists paddles (
   id text primary key,
   batch_id text not null references paddle_batches(id),
   status text not null default 'unregistered'
-    check (status in ('unregistered', 'registered', 'flagged', 'revoked')),
+    check (status in ('unregistered', 'pending', 'registered', 'flagged', 'revoked')),
   created_at timestamptz not null default now()
 );
 
