@@ -8,6 +8,7 @@ import { UnregisteredRegisterFlow } from "@/components/UnregisteredRegisterFlow"
 import { getCustomerSession } from "@/lib/customer-auth";
 import {
   activatePendingForCustomer,
+  getClaimForPaddle,
   getPaddle,
   getRegistration,
 } from "@/lib/paddles";
@@ -139,23 +140,32 @@ export default async function WarrantyPaddlePage({
             ? "scan-chip scan-chip--warn"
             : "scan-chip";
 
-  const showClaim = activated && active && !isReplacement;
+  const existingClaim = !isReplacement
+    ? await getClaimForPaddle(livePaddle.id)
+    : null;
+  const hasClaim = Boolean(existingClaim);
+  const showClaimForm = activated && active && !isReplacement && !hasClaim;
+  const showClaimSubmitted = activated && !isReplacement && hasClaim;
 
   const ctaHref = revoked
     ? undefined
     : stillAwaiting
       ? "#activate"
-      : showClaim
+      : showClaimForm
         ? "#claim"
-        : undefined;
+        : showClaimSubmitted
+          ? "#claim"
+          : undefined;
 
   const ctaLabel = revoked
     ? undefined
     : stillAwaiting
       ? "Sign in to activate"
-      : showClaim
+      : showClaimForm
         ? "Submit a claim"
-        : undefined;
+        : showClaimSubmitted
+          ? "View claim status"
+          : undefined;
 
   const customerInfo = customer
     ? { id: customer.id, email: customer.email, name: customer.name }
@@ -292,17 +302,39 @@ export default async function WarrantyPaddlePage({
               ) : null}
             </section>
 
-            {showClaim ? (
+            {showClaimForm ? (
               <section id="claim" className="scan-panel anim-rise-late">
                 <h2 className="font-display scan-panel__title">Submit a claim</h2>
                 <p className="scan-panel__lede">
                   Sign in with the Vetra account that owns this paddle, then
-                  describe the issue.
+                  describe the issue. You can submit one claim for this paddle.
                 </p>
                 <ClaimForm
                   paddleId={livePaddle.id}
                   initialCustomer={customerInfo}
                 />
+              </section>
+            ) : null}
+
+            {showClaimSubmitted && existingClaim ? (
+              <section id="claim" className="scan-panel anim-rise-late">
+                <h2 className="font-display scan-panel__title">Claim status</h2>
+                <div className="scan-banner" role="status">
+                  Your claim has already been submitted. We&apos;ll be in
+                  contact soon.
+                </div>
+                <dl className="scan-meta mt-5">
+                  <div>
+                    <dt>Status</dt>
+                    <dd className="capitalize">
+                      {existingClaim.status.replace(/_/g, " ")}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Submitted</dt>
+                    <dd>{formatDisplayDate(existingClaim.created_at)}</dd>
+                  </div>
+                </dl>
               </section>
             ) : null}
           </div>

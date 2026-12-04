@@ -49,7 +49,8 @@ export function ClaimForm({
       }
       setDone(true);
       setLoading(false);
-      router.refresh();
+      // Hard reload so the page swaps to the one-claim “already submitted” state.
+      window.location.assign(`/warranty/${paddleId}#claim`);
     } catch {
       setError("Network error. Please try again.");
       setLoading(false);
@@ -59,7 +60,7 @@ export function ClaimForm({
   if (done) {
     return (
       <div className="scan-banner" role="status">
-        Your claim has been submitted. We&apos;ll be in contact soon.
+        Your claim has already been submitted. We&apos;ll be in contact soon.
       </div>
     );
   }

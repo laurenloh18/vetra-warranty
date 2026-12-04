@@ -429,10 +429,25 @@ export async function batchStats() {
   );
 }
 
-const MAX_CLAIMS_PER_PADDLE = 5;
+/** One claim lifetime per paddle / registration. */
+const MAX_CLAIMS_PER_PADDLE = 1;
 const MAX_CLAIM_PHOTO_BYTES = 2 * 1024 * 1024;
 const MAX_CLAIM_PHOTO_BYTES_PER_PADDLE = 4 * 1024 * 1024;
 const MAX_CLAIM_PHOTO_BYTES_GLOBAL = 100 * 1024 * 1024;
+
+export async function getClaimForPaddle(
+  paddleId: string,
+): Promise<Claim | null> {
+  return sqlOne<Claim>(
+    `select id, paddle_id, customer_name, customer_email, description,
+            photo_filename, photo_mime, status, staff_notes, created_at, updated_at
+     from claims
+     where paddle_id = $1
+     order by created_at asc
+     limit 1`,
+    [paddleId.toUpperCase()],
+  );
+}
 
 export async function createClaim(input: {
   paddleId: string;
@@ -478,7 +493,8 @@ export async function createClaim(input: {
   if (Number(claimCount?.n ?? 0) >= MAX_CLAIMS_PER_PADDLE) {
     return {
       ok: false,
-      error: "Claim limit reached for this paddle. Contact Vetra support.",
+      error:
+        "A claim has already been submitted for this paddle. We'll be in contact soon.",
     };
   }
 
