@@ -15,11 +15,13 @@ export function StaffPaddleActions({
   const [message, setMessage] = useState<string | null>(null);
 
   async function run(action: "revoke" | "clear_flag") {
-    const reason =
-      action === "revoke"
-        ? window.prompt("Reason for revoke?") || "Revoked by staff"
-        : undefined;
-    if (action === "revoke" && reason === null) return;
+    let reason: string | undefined;
+    if (action === "revoke") {
+      // prompt() returns null when Cancel is clicked — abort with no revoke.
+      const entered = window.prompt("Reason for revoke?");
+      if (entered === null) return;
+      reason = entered.trim() || "Revoked by staff";
+    }
     setBusy(true);
     setMessage(null);
     const res = await fetch(`/api/staff/paddle/${paddleId}`, {
@@ -63,7 +65,20 @@ export function StaffPaddleActions({
   );
 }
 
-export function StaffClaimActions({ claimId }: { claimId: number }) {
+const CLAIM_STATUS_ACTIONS = [
+  { id: "in_review", label: "In review", className: "claim-action claim-action--review" },
+  { id: "approved", label: "Approved", className: "claim-action claim-action--approved" },
+  { id: "denied", label: "Denied", className: "claim-action claim-action--denied" },
+  { id: "closed", label: "Closed", className: "claim-action claim-action--closed" },
+] as const;
+
+export function StaffClaimActions({
+  claimId,
+  currentStatus,
+}: {
+  claimId: number;
+  currentStatus?: string;
+}) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
 
@@ -80,15 +95,15 @@ export function StaffClaimActions({ claimId }: { claimId: number }) {
 
   return (
     <div className="flex flex-wrap gap-2">
-      {["in_review", "approved", "denied", "closed"].map((s) => (
+      {CLAIM_STATUS_ACTIONS.map((s) => (
         <button
-          key={s}
+          key={s.id}
           type="button"
-          className="btn btn-ghost !px-3 !py-2 text-xs"
-          disabled={busy}
-          onClick={() => setStatus(s)}
+          className={`${s.className}${currentStatus === s.id ? " claim-action--current" : ""}`}
+          disabled={busy || currentStatus === s.id}
+          onClick={() => setStatus(s.id)}
         >
-          {s.replace("_", " ")}
+          {s.label}
         </button>
       ))}
     </div>

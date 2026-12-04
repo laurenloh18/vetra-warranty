@@ -203,6 +203,118 @@ textarea {
   color: var(--ink);
 }
 
+.claim-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.claim-filter {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.45rem 0.85rem;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: #fff;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+  transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+
+.claim-filter:hover {
+  color: var(--ink);
+  border-color: rgba(12, 12, 12, 0.25);
+}
+
+.claim-filter--active {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: #fff;
+}
+
+.claim-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.28rem 0.65rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: capitalize;
+}
+
+.claim-badge--open {
+  background: rgba(37, 99, 235, 0.12);
+  color: #1d4ed8;
+}
+
+.claim-badge--review {
+  background: rgba(217, 119, 6, 0.14);
+  color: #b45309;
+}
+
+.claim-badge--approved {
+  background: rgba(31, 122, 76, 0.14);
+  color: #166534;
+}
+
+.claim-badge--denied {
+  background: rgba(239, 68, 68, 0.12);
+  color: #b91c1c;
+}
+
+.claim-badge--closed {
+  background: rgba(12, 12, 12, 0.08);
+  color: #525252;
+}
+
+.claim-action {
+  padding: 0.4rem 0.7rem;
+  border-radius: 0.65rem;
+  border: 1px solid transparent;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: capitalize;
+  cursor: pointer;
+}
+
+.claim-action:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.claim-action--review {
+  background: rgba(217, 119, 6, 0.12);
+  border-color: rgba(217, 119, 6, 0.28);
+  color: #b45309;
+}
+
+.claim-action--approved {
+  background: rgba(31, 122, 76, 0.12);
+  border-color: rgba(31, 122, 76, 0.28);
+  color: #166534;
+}
+
+.claim-action--denied {
+  background: rgba(239, 68, 68, 0.1);
+  border-color: rgba(239, 68, 68, 0.28);
+  color: #b91c1c;
+}
+
+.claim-action--closed {
+  background: rgba(12, 12, 12, 0.06);
+  border-color: rgba(12, 12, 12, 0.14);
+  color: #404040;
+}
+
+.claim-action--current {
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+
 @keyframes rise-in {
   from {
     opacity: 0;
