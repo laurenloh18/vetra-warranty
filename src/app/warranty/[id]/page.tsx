@@ -1,11 +1,18 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { AuthenticityMark } from "@/components/AuthenticityMark";
 import { ClaimForm } from "@/components/ClaimForm";
-import { RegisterForm } from "@/components/RegisterForm";
-import { SiteFooter } from "@/components/SiteFooter";
-import { SiteHeader } from "@/components/SiteHeader";
-import { VerifyEmailForm } from "@/components/VerifyEmailForm";
-import { getPaddle, getRegistration } from "@/lib/paddles";
+import { CustomerShell } from "@/components/CustomerShell";
+import { PendingActivatePanel } from "@/components/PendingActivatePanel";
+import { UnregisteredRegisterFlow } from "@/components/UnregisteredRegisterFlow";
+import { getCustomerSession } from "@/lib/customer-auth";
+import {
+  activatePendingForCustomer,
+  getClaimForPaddle,
+  getPaddle,
+  getRegistration,
+} from "@/lib/paddles";
+import { SUPPORT_EMAIL, SUPPORT_MAILTO } from "@/lib/contact";
 import {
   formatDisplayDate,
   isWarrantyActive,
@@ -27,158 +34,319 @@ export default async function WarrantyPaddlePage({
   const paddle = await getPaddle(id);
   if (!paddle) notFound();
 
-  const registration = await getRegistration(paddle.id);
+  const customer = await getCustomerSession();
+  const isReplacement = Boolean(paddle.replaces_paddle_id);
+  const originalPaddle = isReplacement
+    ? await getPaddle(paddle.replaces_paddle_id!)
+    : null;
+  const originalRegistration = isReplacement
+    ? await getRegistration(paddle.replaces_paddle_id!)
+    : null;
+
+  if (customer && !isReplacement) {
+    await activatePendingForCustomer({
+      paddleId: paddle.id,
+      customerUserId: customer.id,
+      customerEmail: customer.email,
+    });
+  }
+
+  const registration = isReplacement
+    ? originalRegistration
+    : await getRegistration(paddle.id);
   const hasRegistration = Boolean(registration);
   const justRegistered = sp.registered === "1";
   const emailVerified = Boolean(registration?.email_verified_at);
   const awaitingVerify =
+    !isReplacement &&
     hasRegistration &&
     (paddle.status === "pending" ||
       !emailVerified ||
       (registration?.flags || []).includes("pending_verification"));
-  const activated = hasRegistration && emailVerified && !awaitingVerify;
+  // Re-read paddle after possible activation
+  const livePaddle = (await getPaddle(paddle.id)) ?? paddle;
+  const liveRegistration = awaitingVerify
+    ? await getRegistration(paddle.id)
+    : registration;
+  const stillAwaiting =
+    !isReplacement &&
+    Boolean(liveRegistration) &&
+    (livePaddle.status === "pending" ||
+      !liveRegistration?.email_verified_at ||
+      (liveRegistration?.flags || []).includes("pending_verification"));
+  const activated =
+    isReplacement
+      ? Boolean(originalRegistration?.email_verified_at)
+      : Boolean(liveRegistration) &&
+        Boolean(liveRegistration?.email_verified_at) &&
+        !stillAwaiting;
+  const coverageRegistration = isReplacement
+    ? originalRegistration
+    : liveRegistration;
+  const coverageStatus = isReplacement
+    ? originalPaddle?.status ?? "registered"
+    : livePaddle.status;
   const active =
     activated &&
-    registration &&
-    isWarrantyActive(registration.warranty_ends_at, paddle.status);
+    coverageRegistration &&
+    isWarrantyActive(coverageRegistration.warranty_ends_at, coverageStatus);
 
-  // Public view: never pass owner PII into the tree rendered for anonymous users
-  const publicHeadline = paddle.status === "revoked"
-    ? "Revoked"
-    : awaitingVerify
-      ? "Registration pending verification"
+  const revoked = livePaddle.status === "revoked";
+  const unregistered =
+    !isReplacement && !revoked && !stillAwaiting && !activated;
+  const ended = activated && !active && !isReplacement;
+  const markVariant = revoked
+    ? "danger"
+    : stillAwaiting
+      ? "pending"
+      : "success";
+
+  const headline = revoked
+    ? "Paddle revoked"
+    : "Verified authentic";
+
+  const genuineLine = revoked
+    ? "This paddle ID has been revoked by Vetra and cannot be registered."
+    : isReplacement
+      ? "This is a genuine Vetra replacement paddle. Coverage continues under your original warranty."
       : activated
-        ? "Authentic · Registered"
-        : "Authentic · Unregistered";
+        ? "This is a genuine Vetra Pickleball Paddle."
+        : "This is a genuine Vetra Pickleball Paddle. Register your warranty now.";
+
+  // Prefer explicit Registered after a successful submit; Active/Ended when settled.
+  const statusLabel = revoked
+    ? "Revoked"
+    : isReplacement
+      ? "Replacement"
+      : stillAwaiting
+        ? "Pending account link"
+        : activated
+          ? justRegistered && active
+            ? "Registered"
+            : active
+              ? "Warranty active"
+              : "Warranty ended"
+          : "Unregistered";
+
+  const statusClass = revoked
+    ? "scan-chip scan-chip--danger"
+    : stillAwaiting
+      ? "scan-chip scan-chip--warn"
+      : isReplacement
+        ? "scan-chip scan-chip--ok"
+        : activated && active
+          ? "scan-chip scan-chip--ok"
+          : activated
+            ? "scan-chip scan-chip--warn"
+            : "scan-chip";
+
+  const existingClaim = !isReplacement
+    ? await getClaimForPaddle(livePaddle.id)
+    : null;
+  const hasClaim = Boolean(existingClaim);
+  const showClaimForm = activated && active && !isReplacement && !hasClaim;
+  const showClaimSubmitted = activated && !isReplacement && hasClaim;
+
+  const ctaHref = revoked
+    ? undefined
+    : stillAwaiting
+      ? "#activate"
+      : showClaimForm
+        ? "#claim"
+        : showClaimSubmitted
+          ? "#claim"
+          : undefined;
+
+  const ctaLabel = revoked
+    ? undefined
+    : stillAwaiting
+      ? "Sign in to activate"
+      : showClaimForm
+        ? "Submit a claim"
+        : showClaimSubmitted
+          ? "View claim status"
+          : undefined;
+
+  const customerInfo = customer
+    ? { id: customer.id, email: customer.email, name: customer.name }
+    : null;
+
+  const heroCompact = ended || isReplacement || Boolean(ctaHref);
 
   return (
-    <>
-      <div className="hero-band">
-        <SiteHeader tone="dark" />
-        <div className="mx-auto max-w-3xl px-5 pb-14 pt-8 md:px-10">
-          <div className="anim-rise authenticity-ring inline-flex rounded-full bg-white/10 px-4 py-2 text-sm font-semibold uppercase tracking-[0.18em] text-solar">
-            Genuine Vetra paddle
-          </div>
-          <h1 className="anim-rise-delay font-display mt-5 text-5xl md:text-7xl">
-            {publicHeadline}
+    <CustomerShell>
+      <main className="scan-stage">
+        <div
+          className={`scan-hero${unregistered ? " scan-hero--register" : ""}${
+            heroCompact && !unregistered ? " scan-hero--compact" : ""
+          }`}
+        >
+          <AuthenticityMark variant={markVariant} />
+          <h1 className="anim-rise-delay font-display scan-headline">
+            {headline}
           </h1>
-          <p className="anim-rise-late mt-4 max-w-xl text-white/70">
-            Paddle ID{" "}
-            <span className="font-semibold text-white">{paddle.id}</span>
-            {paddle.status === "revoked"
-              ? " — this paddle has been revoked by Vetra staff."
-              : awaitingVerify
-                ? " — verify the registration email to activate warranty."
-                : activated
-                  ? " — warranty status below."
-                  : " — register with your receipt to start warranty activation."}
-          </p>
-        </div>
-      </div>
-
-      <main className="mx-auto w-full max-w-3xl px-5 py-10 md:px-10">
-        {justRegistered ? (
-          <div className="mb-6 rounded-2xl border border-success/25 bg-success/5 px-5 py-4 text-success">
-            Registration received. Warranty is not active until you verify your
-            email with the one-time code.
+          <p className="anim-rise-late scan-genuine">{genuineLine}</p>
+          <div className={`anim-rise-late ${statusClass}`}>
+            <span className="scan-chip__dot" aria-hidden />
+            {statusLabel}
           </div>
+          {justRegistered && activated ? (
+            <p className="anim-rise-late scan-banner">
+              You&apos;re all set! Your warranty is now registered.
+            </p>
+          ) : null}
+
+          {!unregistered && ctaHref && ctaLabel ? (
+            <>
+              <a href={ctaHref} className="anim-rise-late btn btn-solar scan-cta">
+                {ctaLabel}
+              </a>
+              <p className="scan-serial scan-serial--under-cta">
+                Paddle ID <span>{livePaddle.id}</span>
+              </p>
+            </>
+          ) : null}
+
+          {/* Ended / replacement: paddle ID sits directly under the status chip. */}
+          {!unregistered &&
+          !revoked &&
+          !stillAwaiting &&
+          !ctaHref &&
+          (ended || isReplacement) ? (
+            <p className="scan-serial scan-serial--under-status anim-rise-late">
+              Paddle ID <span>{livePaddle.id}</span>
+            </p>
+          ) : null}
+
+          {revoked ? (
+            <>
+              <p className="anim-rise-late scan-support">
+                Contact{" "}
+                <a href={SUPPORT_MAILTO}>{SUPPORT_EMAIL}</a> if you need help.
+              </p>
+              <p className="scan-serial">
+                Paddle ID <span>{livePaddle.id}</span>
+              </p>
+            </>
+          ) : null}
+        </div>
+
+        {unregistered ? (
+          <UnregisteredRegisterFlow
+            paddleId={livePaddle.id}
+            initialCustomer={customerInfo}
+          />
         ) : null}
 
-        {paddle.status === "revoked" ? (
-          <div className="surface rounded-3xl p-6">
-            <span className="badge badge-danger">Revoked</span>
-            <p className="mt-4 text-muted">
-              This paddle cannot be registered or claimed. Contact Vetra support
-              if you need help.
-            </p>
-          </div>
-        ) : awaitingVerify ? (
-          <section className="surface rounded-3xl p-6">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="badge badge-warn">Pending email verification</span>
+        {!revoked && stillAwaiting ? (
+          <section id="activate" className="space-y-4">
+            <div className="scan-panel anim-rise-late">
+              <h2 className="font-display scan-panel__title">
+                Finish activation
+              </h2>
+              <p className="scan-panel__lede">
+                Sign in with the Vetra account email used at registration to
+                activate warranty. Email one-time codes are no longer used.
+              </p>
             </div>
-            <p className="mt-4 text-muted">
-              Enter the email used at registration and the verification code.
-              Coverage stays inactive until this step succeeds.
-            </p>
-            <div className="mt-6">
-              <VerifyEmailForm paddleId={paddle.id} />
-            </div>
+            <PendingActivatePanel initialCustomer={customerInfo} />
           </section>
-        ) : activated && registration ? (
-          <div className="space-y-8">
-            <section className="surface rounded-3xl p-6">
-              <div className="flex flex-wrap items-center gap-2">
-                <span
-                  className={`badge ${active ? "badge-ok" : "badge-warn"}`}
-                >
-                  {active ? "Warranty active" : "Warranty ended"}
-                </span>
-                {paddle.status === "flagged" ? (
-                  <span className="badge badge-warn">Flagged for review</span>
-                ) : null}
-              </div>
-              <dl className="mt-6 grid gap-4 sm:grid-cols-2">
+        ) : null}
+
+        {!revoked && activated && coverageRegistration ? (
+          <div
+            className={`scan-follow${ended || isReplacement ? " scan-follow--tight" : ""}`}
+          >
+            <section className="scan-panel anim-rise-late">
+              <h2 className="font-display scan-panel__title">Coverage</h2>
+              <dl className="scan-meta">
                 <div>
-                  <dt className="text-xs font-semibold uppercase tracking-wider text-muted">
-                    Authenticity
-                  </dt>
-                  <dd className="mt-1 font-semibold">Genuine · Registered</dd>
-                </div>
-                <div>
-                  <dt className="text-xs font-semibold uppercase tracking-wider text-muted">
-                    Warranty
-                  </dt>
-                  <dd className="mt-1 font-semibold">
-                    {active ? "Active" : "Ended"}
+                  <dt>Authenticity</dt>
+                  <dd>
+                    {isReplacement
+                      ? "Genuine · Replacement"
+                      : "Genuine · Registered"}
                   </dd>
                 </div>
-                <div className="sm:col-span-2">
-                  <dt className="text-xs font-semibold uppercase tracking-wider text-muted">
-                    Coverage window
-                  </dt>
-                  <dd className="mt-1 font-semibold">
-                    {formatDisplayDate(registration.warranty_starts_at)} →{" "}
-                    {formatDisplayDate(registration.warranty_ends_at)}
+                <div>
+                  <dt>Warranty</dt>
+                  <dd>
+                    {isReplacement
+                      ? active
+                        ? "Active under original"
+                        : "Ended under original"
+                      : active
+                        ? "Active"
+                        : "Ended"}
+                  </dd>
+                </div>
+                {isReplacement ? (
+                  <div className="scan-meta__wide">
+                    <dt>Original paddle</dt>
+                    <dd>{paddle.replaces_paddle_id}</dd>
+                  </div>
+                ) : null}
+                <div className="scan-meta__wide">
+                  <dt>Coverage window</dt>
+                  <dd>
+                    {formatDisplayDate(coverageRegistration.warranty_starts_at)}{" "}
+                    →{" "}
+                    {formatDisplayDate(coverageRegistration.warranty_ends_at)}
                   </dd>
                 </div>
               </dl>
-              <p className="mt-4 text-sm text-muted">
-                Owner identity and purchase details are private to Vetra staff.
-              </p>
+              {!isReplacement && livePaddle.status === "flagged" ? (
+                <p className="mt-4 text-sm text-warn">
+                  Flagged for Vetra staff review.
+                </p>
+              ) : null}
             </section>
 
-            <section className="surface rounded-3xl p-6">
-              <h2 className="font-display text-3xl">Submit a claim</h2>
-              <p className="mt-2 text-muted">
-                Prove ownership with the registration email and a one-time code,
-                then describe the issue.
-              </p>
-              <div className="mt-6">
-                <ClaimForm paddleId={paddle.id} />
-              </div>
-            </section>
+            {showClaimForm ? (
+              <section id="claim" className="scan-panel anim-rise-late">
+                <h2 className="font-display scan-panel__title">Submit a claim</h2>
+                <p className="scan-panel__lede">
+                  Sign in with the Vetra account that owns this paddle, then
+                  describe the issue. You can submit one claim for this paddle.
+                </p>
+                <ClaimForm
+                  paddleId={livePaddle.id}
+                  initialCustomer={customerInfo}
+                />
+              </section>
+            ) : null}
+
+            {showClaimSubmitted && existingClaim ? (
+              <section id="claim" className="scan-panel anim-rise-late">
+                <h2 className="font-display scan-panel__title">Claim status</h2>
+                <div className="scan-banner" role="status">
+                  Your claim has already been submitted. We&apos;ll be in
+                  contact soon.
+                </div>
+                <dl className="scan-meta mt-5">
+                  <div>
+                    <dt>Status</dt>
+                    <dd className="capitalize">
+                      {existingClaim.status.replace(/_/g, " ")}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Submitted</dt>
+                    <dd>{formatDisplayDate(existingClaim.created_at)}</dd>
+                  </div>
+                </dl>
+              </section>
+            ) : null}
           </div>
-        ) : (
-          <section className="surface rounded-3xl p-6 md:p-8">
-            <h2 className="font-display text-3xl">Register warranty</h2>
-            <p className="mt-2 text-muted">
-              Choose where you bought your paddle, pick an authorized retailer,
-              and upload your receipt. Warranty activates only after email
-              verification.
-            </p>
-            <RegisterForm paddleId={paddle.id} />
-          </section>
-        )}
+        ) : null}
 
-        <p className="mt-8 text-sm text-muted">
+        <p className="scan-lookup">
           Wrong paddle?{" "}
-          <Link className="underline underline-offset-4" href="/warranty">
+          <Link href="/warranty" className="scan-lookup__link">
             Look up another ID
           </Link>
         </p>
       </main>
-      <SiteFooter />
-    </>
+    </CustomerShell>
   );
 }

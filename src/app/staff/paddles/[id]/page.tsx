@@ -8,8 +8,10 @@ import {
   getPaddle,
   getPaddleEvents,
   getRegistration,
+  getReplacementForOriginal,
   searchPaddles,
 } from "@/lib/paddles";
+import { countryDisplayName } from "@/lib/types";
 import { formatDisplayDate, isWarrantyActive } from "@/lib/warranty";
 
 export const dynamic = "force-dynamic";
@@ -59,9 +61,10 @@ export default async function StaffPaddlePage({ params }: Props) {
     );
   }
 
-  const [registration, events] = await Promise.all([
+  const [registration, events, linkedReplacement] = await Promise.all([
     getRegistration(paddle.id),
     getPaddleEvents(paddle.id),
+    getReplacementForOriginal(paddle.id),
   ]);
   const active =
     registration &&
@@ -76,12 +79,37 @@ export default async function StaffPaddlePage({ params }: Props) {
         <h1 className="font-display mt-3 text-5xl">{paddle.id}</h1>
         <div className="mt-3 flex flex-wrap gap-2">
           <span className="badge badge-neutral">{paddle.status}</span>
+          {paddle.replaces_paddle_id ? (
+            <span className="badge badge-neutral">Replacement</span>
+          ) : null}
           {registration ? (
             <span className={`badge ${active ? "badge-ok" : "badge-warn"}`}>
               {active ? "Warranty active" : "Warranty ended"}
             </span>
           ) : null}
         </div>
+        {paddle.replaces_paddle_id ? (
+          <p className="mt-3 text-sm text-muted">
+            Replacement for{" "}
+            <Link
+              className="font-semibold underline"
+              href={`/staff/paddles/${paddle.replaces_paddle_id}`}
+            >
+              {paddle.replaces_paddle_id}
+            </Link>
+          </p>
+        ) : null}
+        {linkedReplacement ? (
+          <p className="mt-3 text-sm text-muted">
+            Replacement paddle{" "}
+            <Link
+              className="font-semibold underline"
+              href={`/staff/paddles/${linkedReplacement.id}`}
+            >
+              {linkedReplacement.id}
+            </Link>
+          </p>
+        ) : null}
 
         <div className="mt-8 grid gap-6 lg:grid-cols-2">
           <section className="surface rounded-3xl p-6">
@@ -97,7 +125,8 @@ export default async function StaffPaddlePage({ params }: Props) {
                 <div>
                   <dt className="text-muted">Purchase channel</dt>
                   <dd className="font-semibold">
-                    {registration.country} · {registration.retailer_name}
+                    {countryDisplayName(registration.country)} ·{" "}
+                    {registration.retailer_name}
                   </dd>
                 </div>
                 <div>

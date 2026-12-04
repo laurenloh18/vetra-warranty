@@ -49,13 +49,26 @@ env -u DATABASE_URL npm run dev
 
 In production, set the same bootstrap vars (or insert staff in the database) plus a strong `STAFF_SESSION_SECRET`. Production refuses to start staff sessions if `STAFF_SESSION_SECRET` is missing.
 
+## Demo paddle IDs
+
+Stable IDs always seeded (even if the random factory batch already exists):
+
+- `NB-22SAMPLEMYA` — unregistered demo (preferred preview URL)
+- `NB-22SAMPLEMYB`
+- `NB-22MEXBBF2F`
+- Legacy `VP-22SAMPLEMYA` / `VP-22SAMPLEMYB` / `VP-22MEXBBF2F` still resolve
+
+Example: `http://127.0.0.1:3000/warranty/NB-22SAMPLEMYA`
+
+Other factory IDs are random per environment and will 404 if copied from an old DB.
+
 ## Customer flows
 
 - `/warranty` — manual paddle ID lookup
 - `/warranty/{id}` — NFC landing: **Genuine** + unregistered **or** already registered
-- Register: country picker (MY, JP, PH, CN, HK, MO, US) → authorized retailer → purchase date → receipt → **email verification required** before warranty activates (6 months from purchase date)
+- Register: **Register warranty** → Choose your region. Non-MY regions open placeholder country sites. **MY** requires a Vetra **customer account** (email + password signup/sign-in), then retailer + purchase date (`dd/mm/yyyy`) + receipt. Warranty **activates on submit** for the signed-in account (soft flags may still flag for staff).
 - Unauthorized retailers are **blocked**; duplicate / suspicious dates are **flagged** for staff
-- Registered paddles can submit a warranty claim on the same page
+- Registered paddles can submit a warranty claim while signed in as the owning account (no email OTP)
 
 ## Staff flows
 
@@ -77,12 +90,12 @@ paddle_id,nfc_url
 Example:
 
 ```text
-VP-23456789AB,https://www.vetrapickleball.com/warranty/VP-23456789AB
+NB-23456789AB,https://www.vetrapickleball.com/warranty/NB-23456789AB
 ```
 
 Override the public URL base with env `PUBLIC_WARRANTY_BASE` if needed during staging.
 
-IDs use format `VP-` + 10 unambiguous characters. First batch id: `batch-2026-01`.
+IDs use format `NB-` + 10 unambiguous characters (legacy `VP-` IDs still resolve). First batch id: `batch-2026-01`.
 
 ## Shopify: map `/warranty` to this app
 

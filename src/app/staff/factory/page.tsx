@@ -59,7 +59,7 @@ export default async function StaffFactoryPage() {
             <p className="mt-3">
               Example:{" "}
               <code className="text-ink">
-                VP-ABC123XYZ9,{PUBLIC_WARRANTY_BASE}/VP-ABC123XYZ9
+                NB-ABC123XYZ9,{PUBLIC_WARRANTY_BASE}/NB-ABC123XYZ9
               </code>
             </p>
           </div>

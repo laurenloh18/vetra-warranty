@@ -53,6 +53,7 @@ export type RegisterInput = {
   customerName: string;
   customerEmail: string;
   customerPhone?: string;
+  customerUserId: number;
   receiptFilename: string;
   receiptMime: string;
   receiptData: Buffer;
@@ -74,6 +75,14 @@ export async function registerPaddle(
     return {
       ok: false,
       error: "This paddle has been revoked and cannot be registered.",
+      blocked: true,
+    };
+  }
+  if (paddle.replaces_paddle_id) {
+    return {
+      ok: false,
+      error:
+        "This is a replacement paddle. Coverage follows the original warranty — no new registration.",
       blocked: true,
     };
   }
@@ -176,17 +185,17 @@ export async function registerPaddle(
     (f) =>
       f !== "unauthorized_retailer" && f !== "duplicate_registration_attempt",
   );
-  // Do NOT activate until email verification — store as pending only
-  softFlags.push("pending_verification");
+  // Authenticated Vetra customer account — activate immediately (soft flags may still flag).
+  const nextStatus = softFlags.length > 0 ? "flagged" : "registered";
 
   await sql(
     `insert into registrations (
        paddle_id, country, retailer_id, purchase_date,
-       customer_name, customer_email, customer_phone,
+       customer_name, customer_email, customer_phone, customer_user_id,
        receipt_filename, receipt_mime, receipt_data,
        warranty_starts_at, warranty_ends_at, flags, email_verified_at
      ) values (
-       $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,null
+       $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,now()
      )`,
     [
       paddleId,
@@ -196,6 +205,7 @@ export async function registerPaddle(
       input.customerName.trim(),
       input.customerEmail.trim().toLowerCase(),
       input.customerPhone?.trim() || null,
+      input.customerUserId,
       input.receiptFilename,
       input.receiptMime,
       Uint8Array.from(input.receiptData),
@@ -205,16 +215,19 @@ export async function registerPaddle(
     ],
   );
 
-  await sql(`update paddles set status = 'pending' where id = $1`, [paddleId]);
+  await sql(`update paddles set status = $1 where id = $2`, [
+    nextStatus,
+    paddleId,
+  ]);
   await sql(
     `insert into paddle_events (paddle_id, event_type, detail)
      values ($1, $2, $3)`,
     [
       paddleId,
-      "registration_pending",
+      "warranty_activated",
       softFlags.length
-        ? `Awaiting email verification; flags: ${softFlags.join(", ")}`
-        : "Awaiting email verification",
+        ? `Registered via customer account; flags: ${softFlags.join(", ")}`
+        : `Registered via customer account #${input.customerUserId}`,
     ],
   );
 
@@ -258,11 +271,37 @@ export async function markRegistrationEmailVerified(
       id,
       "warranty_activated",
       nextFlags.length
-        ? `Email verified; activated with flags: ${nextFlags.join(", ")}`
-        : "Email verified; warranty activated",
+        ? `Activated with flags: ${nextFlags.join(", ")}`
+        : "Warranty activated",
     ],
   );
   return true;
+}
+
+/** Link a logged-in customer to a legacy pending registration and activate. */
+export async function activatePendingForCustomer(opts: {
+  paddleId: string;
+  customerUserId: number;
+  customerEmail: string;
+}): Promise<boolean> {
+  const id = opts.paddleId.toUpperCase();
+  const paddle = await getPaddle(id);
+  const reg = await getRegistration(id);
+  if (!paddle || !reg) return false;
+  if (reg.email_verified_at && paddle.status !== "pending") return true;
+  if (
+    reg.customer_email.trim().toLowerCase() !==
+    opts.customerEmail.trim().toLowerCase()
+  ) {
+    return false;
+  }
+  await sql(
+    `update registrations
+     set customer_user_id = coalesce(customer_user_id, $2)
+     where paddle_id = $1`,
+    [id, opts.customerUserId],
+  );
+  return markRegistrationEmailVerified(id);
 }
 
 export async function searchPaddles(q: string): Promise<
@@ -373,13 +412,26 @@ export async function batchStats() {
     label: string;
     size: number;
     paddle_count: number;
+    /** Clean registered status only. */
     registered: number;
+    /** Paddles with an activated warranty (registered or flagged). */
+    warranty_registered: number;
+    /** Distinct verified owner emails across all batches. */
+    registered_customers: number;
     flagged: number;
     revoked: number;
   }>(
     `select b.id as batch_id, b.label, b.size,
             count(p.id)::int as paddle_count,
             count(*) filter (where p.status = 'registered')::int as registered,
+            count(*) filter (
+              where p.status in ('registered', 'flagged')
+            )::int as warranty_registered,
+            (
+              select count(distinct lower(r.customer_email))::int
+              from registrations r
+              where r.email_verified_at is not null
+            ) as registered_customers,
             count(*) filter (where p.status = 'flagged')::int as flagged,
             count(*) filter (where p.status = 'revoked')::int as revoked
      from paddle_batches b
@@ -390,10 +442,25 @@ export async function batchStats() {
   );
 }
 
-const MAX_CLAIMS_PER_PADDLE = 5;
+/** One claim lifetime per paddle / registration. */
+const MAX_CLAIMS_PER_PADDLE = 1;
 const MAX_CLAIM_PHOTO_BYTES = 2 * 1024 * 1024;
 const MAX_CLAIM_PHOTO_BYTES_PER_PADDLE = 4 * 1024 * 1024;
 const MAX_CLAIM_PHOTO_BYTES_GLOBAL = 100 * 1024 * 1024;
+
+export async function getClaimForPaddle(
+  paddleId: string,
+): Promise<Claim | null> {
+  return sqlOne<Claim>(
+    `select id, paddle_id, customer_name, customer_email, description,
+            photo_filename, photo_mime, status, staff_notes, created_at, updated_at
+     from claims
+     where paddle_id = $1
+     order by created_at asc
+     limit 1`,
+    [paddleId.toUpperCase()],
+  );
+}
 
 export async function createClaim(input: {
   paddleId: string;
@@ -407,6 +474,13 @@ export async function createClaim(input: {
   const paddleId = input.paddleId.toUpperCase();
   const paddle = await getPaddle(paddleId);
   if (!paddle) return { ok: false, error: "Paddle not found." };
+  if (paddle.replaces_paddle_id) {
+    return {
+      ok: false,
+      error:
+        "Claims stay with the original paddle. This replacement inherits that coverage.",
+    };
+  }
   const reg = await getRegistration(paddleId);
   if (!reg) {
     return {
@@ -417,7 +491,8 @@ export async function createClaim(input: {
   if (!reg.email_verified_at || paddle.status === "pending") {
     return {
       ok: false,
-      error: "Verify the registration email before submitting a claim.",
+      error:
+        "Activate this warranty with your Vetra account before submitting a claim.",
     };
   }
   if (paddle.status === "revoked") {
@@ -431,7 +506,8 @@ export async function createClaim(input: {
   if (Number(claimCount?.n ?? 0) >= MAX_CLAIMS_PER_PADDLE) {
     return {
       ok: false,
-      error: "Claim limit reached for this paddle. Contact Vetra support.",
+      error:
+        "A claim has already been submitted for this paddle. We'll be in contact soon.",
     };
   }
 
@@ -493,16 +569,167 @@ export async function createClaim(input: {
   return { ok: true, claim: claim! };
 }
 
-export async function listClaims(status?: string): Promise<Claim[]> {
+export type ClaimListRow = Claim & {
+  replacement_paddle_id: string | null;
+};
+
+export async function listClaims(status?: string): Promise<ClaimListRow[]> {
   if (status) {
-    return sql<Claim>(
-      `select * from claims where status = $1 order by created_at desc limit 100`,
+    return sql<ClaimListRow>(
+      `select c.*, rp.id as replacement_paddle_id
+       from claims c
+       left join paddles rp on rp.replaces_paddle_id = c.paddle_id
+       where c.status = $1
+       order by c.created_at desc
+       limit 100`,
       [status],
     );
   }
-  return sql<Claim>(
-    `select * from claims order by created_at desc limit 100`,
+  return sql<ClaimListRow>(
+    `select c.*, rp.id as replacement_paddle_id
+     from claims c
+     left join paddles rp on rp.replaces_paddle_id = c.paddle_id
+     order by c.created_at desc
+     limit 100`,
   );
+}
+
+export async function getClaimById(id: number): Promise<Claim | null> {
+  return sqlOne<Claim>("select * from claims where id = $1", [id]);
+}
+
+export async function getReplacementForOriginal(
+  originalPaddleId: string,
+): Promise<Paddle | null> {
+  return sqlOne<Paddle>(
+    `select * from paddles where replaces_paddle_id = $1 order by created_at asc limit 1`,
+    [originalPaddleId.toUpperCase()],
+  );
+}
+
+/**
+ * Link an unregistered factory NFC ID as the warranty replacement for an
+ * approved claim’s original paddle. The replacement inherits original coverage.
+ */
+export async function linkReplacementPaddle(opts: {
+  claimId: number;
+  replacementPaddleId: string;
+  staffEmail: string;
+}): Promise<{ ok: true; replacementId: string } | { ok: false; error: string }> {
+  const claim = await getClaimById(opts.claimId);
+  if (!claim) return { ok: false, error: "Claim not found." };
+  if (claim.status !== "approved") {
+    return {
+      ok: false,
+      error: "Approve the claim before linking a replacement paddle.",
+    };
+  }
+
+  const originalId = claim.paddle_id.toUpperCase();
+  const original = await getPaddle(originalId);
+  if (!original) return { ok: false, error: "Original paddle not found." };
+  if (original.replaces_paddle_id) {
+    return {
+      ok: false,
+      error: "This paddle is already a replacement. Link against the original.",
+    };
+  }
+  if (original.status === "revoked") {
+    return {
+      ok: false,
+      error: "Cannot link a replacement to a revoked paddle.",
+    };
+  }
+
+  const existing = await getReplacementForOriginal(originalId);
+  if (existing) {
+    return {
+      ok: false,
+      error: `A replacement is already linked (${existing.id}).`,
+    };
+  }
+
+  const replacementId = opts.replacementPaddleId.trim().toUpperCase();
+  if (!replacementId) {
+    return { ok: false, error: "Enter a replacement paddle ID." };
+  }
+  if (replacementId === originalId) {
+    return {
+      ok: false,
+      error: "Replacement ID must be different from the original paddle.",
+    };
+  }
+
+  const replacement = await getPaddle(replacementId);
+  if (!replacement) {
+    return {
+      ok: false,
+      error: "That paddle ID is not in the factory registry.",
+    };
+  }
+  if (replacement.replaces_paddle_id) {
+    return {
+      ok: false,
+      error: `That paddle is already a replacement for ${replacement.replaces_paddle_id}.`,
+    };
+  }
+  if (replacement.status === "revoked") {
+    return { ok: false, error: "That paddle has been revoked." };
+  }
+  if (replacement.status !== "unregistered") {
+    return {
+      ok: false,
+      error:
+        "Replacement must be an unregistered factory ID (not already registered).",
+    };
+  }
+
+  const replacementReg = await getRegistration(replacementId);
+  if (replacementReg) {
+    return {
+      ok: false,
+      error: "Replacement paddle already has a registration on file.",
+    };
+  }
+
+  await sql(
+    `update paddles
+     set replaces_paddle_id = $1, status = 'registered'
+     where id = $2`,
+    [originalId, replacementId],
+  );
+  await sql(
+    `insert into paddle_events (paddle_id, event_type, detail, staff_email)
+     values ($1, $2, $3, $4)`,
+    [
+      originalId,
+      "replacement_linked",
+      `Replacement ${replacementId} linked for claim #${opts.claimId}`,
+      opts.staffEmail,
+    ],
+  );
+  await sql(
+    `insert into paddle_events (paddle_id, event_type, detail, staff_email)
+     values ($1, $2, $3, $4)`,
+    [
+      replacementId,
+      "replacement_linked",
+      `Linked as replacement for ${originalId} (claim #${opts.claimId})`,
+      opts.staffEmail,
+    ],
+  );
+  await sql(
+    `update claims
+     set staff_notes = case
+           when staff_notes is null or btrim(staff_notes) = '' then $1
+           else staff_notes || ' · ' || $1
+         end,
+         updated_at = now()
+     where id = $2`,
+    [`Replacement linked: ${replacementId}`, opts.claimId],
+  );
+
+  return { ok: true, replacementId };
 }
 
 export async function updateClaimStatus(
