@@ -6,7 +6,8 @@ import { checkRateLimit, clientIp } from "./rate-limit";
 import { sql, sqlOne } from "./db";
 
 export {
-  CUSTOMER_PASSWORD_HELP,
+  CUSTOMER_PASSWORD_CRITERIA,
+  formatCustomerPasswordError,
   validateCustomerPassword,
 } from "./customer-password";
 

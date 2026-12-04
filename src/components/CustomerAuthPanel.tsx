@@ -1,7 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { CUSTOMER_PASSWORD_HELP } from "@/lib/customer-password";
+import {
+  CUSTOMER_PASSWORD_CRITERIA,
+  CUSTOMER_PASSWORD_ERROR_INTRO,
+} from "@/lib/customer-password";
 
 export type CustomerInfo = {
   id: number;
@@ -56,6 +59,10 @@ export function CustomerAuthPanel({
       setLoading(false);
     }
   }
+
+  const passwordError = Boolean(
+    error && error.includes(CUSTOMER_PASSWORD_ERROR_INTRO),
+  );
 
   return (
     <div className="scan-panel anim-rise-late">
@@ -125,11 +132,25 @@ export function CustomerAuthPanel({
             }
           />
           {mode === "signup" ? (
-            <p className="mt-2 text-sm text-white/55">{CUSTOMER_PASSWORD_HELP}</p>
+            <div
+              className={`mt-2 text-sm ${passwordError ? "text-danger" : "text-white/55"}`}
+            >
+              <p className="font-medium">Password must:</p>
+              <ul className="mt-1 list-disc space-y-0.5 pl-5">
+                {CUSTOMER_PASSWORD_CRITERIA.map((line) => (
+                  <li key={line}>{line}</li>
+                ))}
+              </ul>
+            </div>
           ) : null}
         </div>
-        {error ? (
+        {error && !passwordError ? (
           <div className="rounded-2xl border border-danger/30 bg-danger/10 px-4 py-3 text-sm text-danger">
+            {error}
+          </div>
+        ) : null}
+        {passwordError ? (
+          <div className="rounded-2xl border border-danger/30 bg-danger/10 px-4 py-3 text-sm text-danger whitespace-pre-line">
             {error}
           </div>
         ) : null}

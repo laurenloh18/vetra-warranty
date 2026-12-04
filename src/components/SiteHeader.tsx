@@ -6,9 +6,12 @@ const LOGO =
 export function SiteHeader({
   tone = "light",
   layout = "default",
+  showNav = true,
 }: {
   tone?: "light" | "dark";
   layout?: "default" | "scan";
+  /** When false, hide Shop / Staff links (customer home). */
+  showNav?: boolean;
 }) {
   const dark = tone === "dark";
   const scan = layout === "scan";
@@ -21,7 +24,7 @@ export function SiteHeader({
           <img
             src={LOGO}
             alt="Vetra"
-            className="h-10 w-auto brightness-0 invert md:h-12"
+            className="h-12 w-auto brightness-0 invert md:h-14"
           />
           <span className="sr-only">Vetra Pickleball</span>
         </Link>
@@ -31,33 +34,35 @@ export function SiteHeader({
 
   return (
     <header
-      className={`flex items-center justify-between gap-4 px-5 py-5 md:px-10 ${
-        dark ? "text-white" : "text-ink"
-      }`}
+      className={`flex items-center gap-4 px-5 py-5 md:px-10 ${
+        showNav ? "justify-between" : "justify-center"
+      } ${dark ? "text-white" : "text-ink"}`}
     >
       <Link href="/" className="flex items-center gap-3">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src={LOGO}
           alt="Vetra"
-          className={`h-9 w-auto md:h-11 ${dark ? "brightness-0 invert" : ""}`}
+          className={`h-11 w-auto md:h-[3.25rem] ${dark ? "brightness-0 invert" : ""}`}
         />
         <span className="sr-only">Vetra Pickleball</span>
       </Link>
-      <nav className="flex items-center gap-4 text-sm font-semibold tracking-wide">
-        <a
-          href="https://vetrapickleball.com"
-          className="opacity-70 transition hover:opacity-100"
-        >
-          Shop
-        </a>
-        <Link
-          href="/staff"
-          className="opacity-70 transition hover:opacity-100"
-        >
-          Staff
-        </Link>
-      </nav>
+      {showNav ? (
+        <nav className="flex items-center gap-4 text-sm font-semibold tracking-wide">
+          <a
+            href="https://vetrapickleball.com"
+            className="opacity-70 transition hover:opacity-100"
+          >
+            Shop
+          </a>
+          <Link
+            href="/staff"
+            className="opacity-70 transition hover:opacity-100"
+          >
+            Staff
+          </Link>
+        </nav>
+      ) : null}
     </header>
   );
 }

@@ -5,7 +5,7 @@ import { SiteHeader } from "@/components/SiteHeader";
 export default function HomePage() {
   return (
     <div className="home-quiet">
-      <SiteHeader tone="dark" />
+      <SiteHeader tone="dark" showNav={false} />
       <main className="home-quiet__main">
         <h1 className="anim-rise-delay font-display">
           Verify and Register your paddle

@@ -82,7 +82,7 @@ export function RegisterForm({
     }
     if (!acceptedPolicies) {
       setError(
-        "Please confirm you agree to the Terms & Conditions and have read the Warranty Policy.",
+        "Please confirm you agree to the Terms and Conditions and have read the Warranty Policy.",
       );
       return;
     }
@@ -210,15 +210,15 @@ export function RegisterForm({
           I agree to the{" "}
           <a
             href="#"
-            className="underline underline-offset-4"
+            className="policy-link"
             onClick={(e) => e.preventDefault()}
           >
-            Terms &amp; Conditions
+            Terms and Conditions
           </a>{" "}
           and confirm I have read the{" "}
           <a
             href="#"
-            className="underline underline-offset-4"
+            className="policy-link"
             onClick={(e) => e.preventDefault()}
           >
             Warranty Policy
