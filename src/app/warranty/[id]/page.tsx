@@ -112,6 +112,7 @@ export default async function WarrantyPaddlePage({
         ? "This is a genuine Vetra Pickleball Paddle."
         : "This is a genuine Vetra Pickleball Paddle. Register your warranty now.";
 
+  // Prefer explicit Registered after a successful submit; Active/Ended when settled.
   const statusLabel = revoked
     ? "Revoked"
     : isReplacement
@@ -119,9 +120,11 @@ export default async function WarrantyPaddlePage({
       : stillAwaiting
         ? "Pending account link"
         : activated
-          ? active
-            ? "Warranty active"
-            : "Warranty ended"
+          ? justRegistered && active
+            ? "Registered"
+            : active
+              ? "Warranty active"
+              : "Warranty ended"
           : "Unregistered";
 
   const statusClass = revoked
@@ -177,7 +180,7 @@ export default async function WarrantyPaddlePage({
             <span className="scan-chip__dot" aria-hidden />
             {statusLabel}
           </div>
-          {justRegistered ? (
+          {justRegistered && activated ? (
             <p className="anim-rise-late scan-banner">
               You&apos;re all set! Your warranty is now registered.
             </p>

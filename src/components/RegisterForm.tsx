@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
 import type { CustomerInfo } from "@/components/CustomerAuthPanel";
 import { CustomerLogoutButton } from "@/components/CustomerLogoutButton";
 import { parsePurchaseDateInput } from "@/lib/warranty";
@@ -30,7 +29,6 @@ export function RegisterForm({
   paddleId: string;
   customer: CustomerInfo;
 }) {
-  const router = useRouter();
   const [retailers, setRetailers] = useState<RetailerOption[]>([]);
   const [retailerId, setRetailerId] = useState("");
   const [purchaseDate, setPurchaseDate] = useState("");
@@ -111,8 +109,9 @@ export function RegisterForm({
         setLoading(false);
         return;
       }
-      router.push(`/warranty/${paddleId}?registered=1`);
-      router.refresh();
+      // Hard navigate so the success page re-reads paddle/registration
+      // (soft App Router transitions can keep a stale Unregistered chip).
+      window.location.assign(`/warranty/${paddleId}?registered=1`);
     } catch {
       setError("Network error. Please try again.");
       setLoading(false);
