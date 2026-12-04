@@ -216,7 +216,7 @@ async function ensureReplacementWarrantyDemo(
   );
   if (!retailer[0]) return;
 
-  // Original paddle with an active warranty window (purchased ~3 months ago).
+  // Original paddle with an active warranty window (purchased ~3 months before "today").
   await query(
     `insert into paddles (id, batch_id, status)
      values ($1, $2, 'registered')
@@ -235,9 +235,9 @@ async function ensureReplacementWarrantyDemo(
          customer_name, customer_email, customer_phone,
          warranty_starts_at, warranty_ends_at, flags, email_verified_at
        ) values (
-         $1, 'MY', $2, '2025-09-01',
+         $1, 'MY', $2, '2026-09-01',
          'Demo Replacement Owner', 'replace.demo@vetra.test', null,
-         '2025-09-01', '2026-03-01', '{}', now()
+         '2026-09-01', '2027-03-01', '{}', now()
        )
        on conflict (paddle_id) do nothing`,
       [DEMO_ORIGINAL_COVERED_PADDLE_ID, retailer[0].id],
@@ -245,9 +245,9 @@ async function ensureReplacementWarrantyDemo(
   } else {
     await query(
       `update registrations
-       set warranty_starts_at = '2025-09-01',
-           warranty_ends_at = '2026-03-01',
-           purchase_date = '2025-09-01',
+       set warranty_starts_at = '2026-09-01',
+           warranty_ends_at = '2027-03-01',
+           purchase_date = '2026-09-01',
            email_verified_at = coalesce(email_verified_at, now()),
            flags = array_remove(flags, 'pending_verification')
        where paddle_id = $1`,
