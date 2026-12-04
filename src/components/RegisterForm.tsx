@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { CustomerInfo } from "@/components/CustomerAuthPanel";
+import { CustomerLogoutButton } from "@/components/CustomerLogoutButton";
 import { parsePurchaseDateInput } from "@/lib/warranty";
 
 type RetailerOption = {
@@ -113,10 +114,13 @@ export function RegisterForm({
 
   return (
     <form onSubmit={onSubmit} className="anim-rise-late mt-8 space-y-5">
-      <div className="rounded-2xl border border-white/10 bg-white/5 px-4 py-3 text-sm text-white/75">
-        Registering as{" "}
-        <span className="font-semibold text-white">{customer.name}</span> ·{" "}
-        {customer.email}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/10 bg-white/5 px-4 py-3 text-sm text-white/75">
+        <p>
+          Registering as{" "}
+          <span className="font-semibold text-white">{customer.name}</span> ·{" "}
+          {customer.email}
+        </p>
+        <CustomerLogoutButton />
       </div>
       <div className="grid gap-5 md:grid-cols-2">
         <div className="field">

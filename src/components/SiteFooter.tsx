@@ -1,3 +1,5 @@
+import { SUPPORT_EMAIL, SUPPORT_MAILTO } from "@/lib/contact";
+
 export function SiteFooter({
   tone = "light",
 }: {
@@ -24,9 +26,9 @@ export function SiteFooter({
           Warranty & authenticity ·{" "}
           <a
             className="underline underline-offset-4"
-            href="mailto:support@vetrapickleball.com"
+            href={SUPPORT_MAILTO}
           >
-            support@vetrapickleball.com
+            {SUPPORT_EMAIL}
           </a>
         </p>
       </div>

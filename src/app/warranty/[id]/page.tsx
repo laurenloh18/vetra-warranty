@@ -11,6 +11,7 @@ import {
   getPaddle,
   getRegistration,
 } from "@/lib/paddles";
+import { SUPPORT_EMAIL, SUPPORT_MAILTO } from "@/lib/contact";
 import {
   formatDisplayDate,
   isWarrantyActive,
@@ -159,10 +160,7 @@ export default async function WarrantyPaddlePage({
             <>
               <p className="anim-rise-late scan-support">
                 Contact{" "}
-                <a href="mailto:support@vetrapickleball.com">
-                  support@vetrapickleball.com
-                </a>{" "}
-                if you need help.
+                <a href={SUPPORT_MAILTO}>{SUPPORT_EMAIL}</a> if you need help.
               </p>
               <p className="scan-serial">
                 Paddle ID <span>{livePaddle.id}</span>

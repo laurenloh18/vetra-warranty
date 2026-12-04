@@ -7,7 +7,8 @@ import { sql, sqlOne } from "./db";
 
 export { CUSTOMER_PASSWORD_RULES, validateCustomerPassword } from "./customer-password";
 
-const COOKIE = "vetra_customer_session";
+/** v2 bumps invalidate older Try Live / preview sessions without wiping data. */
+const COOKIE = "vetra_customer_session_v2";
 const SESSION_DAYS = 30;
 
 type GlobalAuth = {
@@ -230,6 +231,8 @@ export async function loginCustomer(
 export async function logoutCustomer(): Promise<void> {
   const jar = await cookies();
   jar.delete(COOKIE);
+  // Clear pre-v2 preview cookies so Try Live sessions drop cleanly.
+  jar.delete("vetra_customer_session");
 }
 
 export async function getCustomerSession(): Promise<CustomerSession | null> {

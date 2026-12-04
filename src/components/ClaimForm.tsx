@@ -6,6 +6,7 @@ import {
   CustomerAuthPanel,
   type CustomerInfo,
 } from "@/components/CustomerAuthPanel";
+import { CustomerLogoutButton } from "@/components/CustomerLogoutButton";
 
 export function ClaimForm({
   paddleId,
@@ -77,10 +78,13 @@ export function ClaimForm({
 
   return (
     <form onSubmit={onSubmit} className="space-y-5">
-      <div className="rounded-2xl border border-white/10 bg-white/5 px-4 py-3 text-sm text-white/75">
-        Signed in as{" "}
-        <span className="font-semibold text-white">{customer.name}</span> ·{" "}
-        {customer.email}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/10 bg-white/5 px-4 py-3 text-sm text-white/75">
+        <p>
+          Signed in as{" "}
+          <span className="font-semibold text-white">{customer.name}</span> ·{" "}
+          {customer.email}
+        </p>
+        <CustomerLogoutButton />
       </div>
       <div className="field">
         <label htmlFor="claim-desc">What happened?</label>

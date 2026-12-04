@@ -6,6 +6,7 @@ import {
   CustomerAuthPanel,
   type CustomerInfo,
 } from "@/components/CustomerAuthPanel";
+import { CustomerLogoutButton } from "@/components/CustomerLogoutButton";
 
 export function PendingActivatePanel({
   initialCustomer = null,
@@ -22,10 +23,13 @@ export function PendingActivatePanel({
 
   if (initialCustomer) {
     return (
-      <div className="scan-banner" role="status">
-        Signed in as {initialCustomer.email}. If this matches the registration
-        email, warranty will activate on refresh. Otherwise sign in with the
-        owner account.
+      <div className="scan-banner flex flex-wrap items-center justify-between gap-3" role="status">
+        <p>
+          Signed in as {initialCustomer.email}. If this matches the registration
+          email, warranty will activate on refresh. Otherwise sign in with the
+          owner account.
+        </p>
+        <CustomerLogoutButton />
       </div>
     );
   }
