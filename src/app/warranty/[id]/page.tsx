@@ -110,7 +110,7 @@ export default async function WarrantyPaddlePage({
     ? undefined
     : stillAwaiting
       ? "#activate"
-      : activated
+      : activated && active
         ? "#claim"
         : undefined;
 
@@ -118,7 +118,7 @@ export default async function WarrantyPaddlePage({
     ? undefined
     : stillAwaiting
       ? "Sign in to activate"
-      : activated
+      : activated && active
         ? "Submit a claim"
         : undefined;
 
@@ -154,6 +154,13 @@ export default async function WarrantyPaddlePage({
                 Paddle ID <span>{livePaddle.id}</span>
               </p>
             </>
+          ) : null}
+
+          {/* Expired (or other activated-without-CTA) still shows paddle ID. */}
+          {!unregistered && !revoked && !stillAwaiting && activated && !active ? (
+            <p className="scan-serial anim-rise-late">
+              Paddle ID <span>{livePaddle.id}</span>
+            </p>
           ) : null}
 
           {revoked ? (
@@ -219,17 +226,19 @@ export default async function WarrantyPaddlePage({
               ) : null}
             </section>
 
-            <section id="claim" className="scan-panel anim-rise-late">
-              <h2 className="font-display scan-panel__title">Submit a claim</h2>
-              <p className="scan-panel__lede">
-                Sign in with the Vetra account that owns this paddle, then
-                describe the issue.
-              </p>
-              <ClaimForm
-                paddleId={livePaddle.id}
-                initialCustomer={customerInfo}
-              />
-            </section>
+            {active ? (
+              <section id="claim" className="scan-panel anim-rise-late">
+                <h2 className="font-display scan-panel__title">Submit a claim</h2>
+                <p className="scan-panel__lede">
+                  Sign in with the Vetra account that owns this paddle, then
+                  describe the issue.
+                </p>
+                <ClaimForm
+                  paddleId={livePaddle.id}
+                  initialCustomer={customerInfo}
+                />
+              </section>
+            ) : null}
           </div>
         ) : null}
 
