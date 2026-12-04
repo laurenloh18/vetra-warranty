@@ -78,6 +78,14 @@ export async function registerPaddle(
       blocked: true,
     };
   }
+  if (paddle.replaces_paddle_id) {
+    return {
+      ok: false,
+      error:
+        "This is a replacement paddle. Coverage follows the original warranty — no new registration.",
+      blocked: true,
+    };
+  }
 
   const existing = await getRegistration(paddleId);
   const retailer = await getRetailer(input.retailerId);
@@ -438,6 +446,13 @@ export async function createClaim(input: {
   const paddleId = input.paddleId.toUpperCase();
   const paddle = await getPaddle(paddleId);
   if (!paddle) return { ok: false, error: "Paddle not found." };
+  if (paddle.replaces_paddle_id) {
+    return {
+      ok: false,
+      error:
+        "Claims stay with the original paddle. This replacement inherits that coverage.",
+    };
+  }
   const reg = await getRegistration(paddleId);
   if (!reg) {
     return {

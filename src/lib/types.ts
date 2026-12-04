@@ -31,6 +31,8 @@ export type Paddle = {
   id: string;
   batch_id: string;
   status: PaddleStatus;
+  /** When set, this paddle is a warranty replacement for the original ID. */
+  replaces_paddle_id: string | null;
   created_at: string | Date;
 };
 
@@ -115,6 +117,8 @@ export const DEMO_PADDLE_IDS = [
   "NB-22SAMPLEMYB",
   "NB-22MEXBBF2F",
   "NB-22EXPIRED01",
+  "NB-22ORIGCOV01",
+  "NB-22REPLACE01",
   "VP-22SAMPLEMYA",
   "VP-22SAMPLEMYB",
   "VP-22MEXBBF2F",
@@ -125,3 +129,9 @@ export const DEMO_PADDLE_ID = "NB-22SAMPLEMYA";
 
 /** Registered paddle with an expired warranty window (demo). */
 export const DEMO_EXPIRED_PADDLE_ID = "NB-22EXPIRED01";
+
+/** Original paddle whose coverage a replacement inherits (demo). */
+export const DEMO_ORIGINAL_COVERED_PADDLE_ID = "NB-22ORIGCOV01";
+
+/** Replacement paddle covered under the original warranty (demo). */
+export const DEMO_REPLACEMENT_PADDLE_ID = "NB-22REPLACE01";

@@ -448,9 +448,26 @@ textarea {
   padding-top: 0;
 }
 
+.scan-serial--under-status {
+  margin-top: 0.7rem;
+  padding-top: 0;
+}
+
 .scan-hero--register {
   min-height: auto;
   padding-bottom: 0.25rem;
+}
+
+.scan-hero--compact {
+  min-height: auto;
+  justify-content: flex-start;
+  padding-top: 1.75rem;
+  padding-bottom: 0.35rem;
+}
+
+.scan-follow--tight {
+  margin-top: 0.35rem;
+  gap: 1rem;
 }
 
 .scan-cta-block {

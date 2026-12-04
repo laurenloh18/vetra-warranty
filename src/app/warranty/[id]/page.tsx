@@ -34,7 +34,15 @@ export default async function WarrantyPaddlePage({
   if (!paddle) notFound();
 
   const customer = await getCustomerSession();
-  if (customer) {
+  const isReplacement = Boolean(paddle.replaces_paddle_id);
+  const originalPaddle = isReplacement
+    ? await getPaddle(paddle.replaces_paddle_id!)
+    : null;
+  const originalRegistration = isReplacement
+    ? await getRegistration(paddle.replaces_paddle_id!)
+    : null;
+
+  if (customer && !isReplacement) {
     await activatePendingForCustomer({
       paddleId: paddle.id,
       customerUserId: customer.id,
@@ -42,11 +50,14 @@ export default async function WarrantyPaddlePage({
     });
   }
 
-  const registration = await getRegistration(paddle.id);
+  const registration = isReplacement
+    ? originalRegistration
+    : await getRegistration(paddle.id);
   const hasRegistration = Boolean(registration);
   const justRegistered = sp.registered === "1";
   const emailVerified = Boolean(registration?.email_verified_at);
   const awaitingVerify =
+    !isReplacement &&
     hasRegistration &&
     (paddle.status === "pending" ||
       !emailVerified ||
@@ -57,21 +68,32 @@ export default async function WarrantyPaddlePage({
     ? await getRegistration(paddle.id)
     : registration;
   const stillAwaiting =
+    !isReplacement &&
     Boolean(liveRegistration) &&
     (livePaddle.status === "pending" ||
       !liveRegistration?.email_verified_at ||
       (liveRegistration?.flags || []).includes("pending_verification"));
   const activated =
-    Boolean(liveRegistration) &&
-    Boolean(liveRegistration?.email_verified_at) &&
-    !stillAwaiting;
+    isReplacement
+      ? Boolean(originalRegistration?.email_verified_at)
+      : Boolean(liveRegistration) &&
+        Boolean(liveRegistration?.email_verified_at) &&
+        !stillAwaiting;
+  const coverageRegistration = isReplacement
+    ? originalRegistration
+    : liveRegistration;
+  const coverageStatus = isReplacement
+    ? originalPaddle?.status ?? "registered"
+    : livePaddle.status;
   const active =
     activated &&
-    liveRegistration &&
-    isWarrantyActive(liveRegistration.warranty_ends_at, livePaddle.status);
+    coverageRegistration &&
+    isWarrantyActive(coverageRegistration.warranty_ends_at, coverageStatus);
 
   const revoked = livePaddle.status === "revoked";
-  const unregistered = !revoked && !stillAwaiting && !activated;
+  const unregistered =
+    !isReplacement && !revoked && !stillAwaiting && !activated;
+  const ended = activated && !active && !isReplacement;
   const markVariant = revoked
     ? "danger"
     : stillAwaiting
@@ -84,33 +106,43 @@ export default async function WarrantyPaddlePage({
 
   const genuineLine = revoked
     ? "This paddle ID has been revoked by Vetra and cannot be registered."
-    : "This is a genuine Vetra Pickleball Paddle. Register your warranty now.";
+    : isReplacement
+      ? "This is a genuine Vetra replacement paddle. Coverage continues under your original warranty."
+      : activated
+        ? "This is a genuine Vetra Pickleball Paddle."
+        : "This is a genuine Vetra Pickleball Paddle. Register your warranty now.";
 
   const statusLabel = revoked
     ? "Revoked"
-    : stillAwaiting
-      ? "Pending account link"
-      : activated
-        ? active
-          ? "Warranty active"
-          : "Warranty ended"
-        : "Unregistered";
+    : isReplacement
+      ? "Replacement"
+      : stillAwaiting
+        ? "Pending account link"
+        : activated
+          ? active
+            ? "Warranty active"
+            : "Warranty ended"
+          : "Unregistered";
 
   const statusClass = revoked
     ? "scan-chip scan-chip--danger"
     : stillAwaiting
       ? "scan-chip scan-chip--warn"
-      : activated && active
+      : isReplacement
         ? "scan-chip scan-chip--ok"
-        : activated
-          ? "scan-chip scan-chip--warn"
-          : "scan-chip";
+        : activated && active
+          ? "scan-chip scan-chip--ok"
+          : activated
+            ? "scan-chip scan-chip--warn"
+            : "scan-chip";
+
+  const showClaim = activated && active && !isReplacement;
 
   const ctaHref = revoked
     ? undefined
     : stillAwaiting
       ? "#activate"
-      : activated && active
+      : showClaim
         ? "#claim"
         : undefined;
 
@@ -118,7 +150,7 @@ export default async function WarrantyPaddlePage({
     ? undefined
     : stillAwaiting
       ? "Sign in to activate"
-      : activated && active
+      : showClaim
         ? "Submit a claim"
         : undefined;
 
@@ -126,10 +158,16 @@ export default async function WarrantyPaddlePage({
     ? { id: customer.id, email: customer.email, name: customer.name }
     : null;
 
+  const heroCompact = ended || isReplacement || Boolean(ctaHref);
+
   return (
     <CustomerShell>
       <main className="scan-stage">
-        <div className={`scan-hero${unregistered ? " scan-hero--register" : ""}`}>
+        <div
+          className={`scan-hero${unregistered ? " scan-hero--register" : ""}${
+            heroCompact && !unregistered ? " scan-hero--compact" : ""
+          }`}
+        >
           <AuthenticityMark variant={markVariant} />
           <h1 className="anim-rise-delay font-display scan-headline">
             {headline}
@@ -156,9 +194,13 @@ export default async function WarrantyPaddlePage({
             </>
           ) : null}
 
-          {/* Expired (or other activated-without-CTA) still shows paddle ID. */}
-          {!unregistered && !revoked && !stillAwaiting && activated && !active ? (
-            <p className="scan-serial anim-rise-late">
+          {/* Ended / replacement: paddle ID sits directly under the status chip. */}
+          {!unregistered &&
+          !revoked &&
+          !stillAwaiting &&
+          !ctaHref &&
+          (ended || isReplacement) ? (
+            <p className="scan-serial scan-serial--under-status anim-rise-late">
               Paddle ID <span>{livePaddle.id}</span>
             </p>
           ) : null}
@@ -198,35 +240,56 @@ export default async function WarrantyPaddlePage({
           </section>
         ) : null}
 
-        {!revoked && activated && liveRegistration ? (
-          <div className="scan-follow">
+        {!revoked && activated && coverageRegistration ? (
+          <div
+            className={`scan-follow${ended || isReplacement ? " scan-follow--tight" : ""}`}
+          >
             <section className="scan-panel anim-rise-late">
               <h2 className="font-display scan-panel__title">Coverage</h2>
               <dl className="scan-meta">
                 <div>
                   <dt>Authenticity</dt>
-                  <dd>Genuine · Registered</dd>
+                  <dd>
+                    {isReplacement
+                      ? "Genuine · Replacement"
+                      : "Genuine · Registered"}
+                  </dd>
                 </div>
                 <div>
                   <dt>Warranty</dt>
-                  <dd>{active ? "Active" : "Ended"}</dd>
+                  <dd>
+                    {isReplacement
+                      ? active
+                        ? "Active under original"
+                        : "Ended under original"
+                      : active
+                        ? "Active"
+                        : "Ended"}
+                  </dd>
                 </div>
+                {isReplacement ? (
+                  <div className="scan-meta__wide">
+                    <dt>Original paddle</dt>
+                    <dd>{paddle.replaces_paddle_id}</dd>
+                  </div>
+                ) : null}
                 <div className="scan-meta__wide">
                   <dt>Coverage window</dt>
                   <dd>
-                    {formatDisplayDate(liveRegistration.warranty_starts_at)} →{" "}
-                    {formatDisplayDate(liveRegistration.warranty_ends_at)}
+                    {formatDisplayDate(coverageRegistration.warranty_starts_at)}{" "}
+                    →{" "}
+                    {formatDisplayDate(coverageRegistration.warranty_ends_at)}
                   </dd>
                 </div>
               </dl>
-              {livePaddle.status === "flagged" ? (
+              {!isReplacement && livePaddle.status === "flagged" ? (
                 <p className="mt-4 text-sm text-warn">
                   Flagged for Vetra staff review.
                 </p>
               ) : null}
             </section>
 
-            {active ? (
+            {showClaim ? (
               <section id="claim" className="scan-panel anim-rise-late">
                 <h2 className="font-display scan-panel__title">Submit a claim</h2>
                 <p className="scan-panel__lede">
