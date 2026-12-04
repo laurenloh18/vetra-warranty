@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
 
 export function StaffPaddleActions({
   paddleId,
@@ -107,6 +107,90 @@ export function StaffClaimActions({
         </button>
       ))}
     </div>
+  );
+}
+
+export function StaffReplacementLink({
+  claimId,
+  originalPaddleId,
+  replacementPaddleId,
+}: {
+  claimId: number;
+  originalPaddleId: string;
+  replacementPaddleId?: string | null;
+}) {
+  const router = useRouter();
+  const [value, setValue] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+
+  if (replacementPaddleId) {
+    return (
+      <div className="staff-replacement">
+        <p className="text-xs font-semibold uppercase tracking-wider text-muted">
+          Replacement paddle
+        </p>
+        <p className="mt-1 text-sm">
+          Linked{" "}
+          <a
+            className="font-semibold underline underline-offset-2"
+            href={`/staff/paddles/${replacementPaddleId}`}
+          >
+            {replacementPaddleId}
+          </a>{" "}
+          → covers under{" "}
+          <span className="font-semibold">{originalPaddleId}</span>
+        </p>
+      </div>
+    );
+  }
+
+  async function onSubmit(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setMessage(null);
+    const res = await fetch(`/api/staff/claims/${claimId}/replacement`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ replacementPaddleId: value }),
+    });
+    const data = (await res.json()) as { ok?: boolean; error?: string };
+    setBusy(false);
+    if (!res.ok || !data.ok) {
+      setMessage(data.error || "Could not link replacement.");
+      return;
+    }
+    setValue("");
+    setMessage("Replacement linked.");
+    router.refresh();
+  }
+
+  return (
+    <form className="staff-replacement" onSubmit={onSubmit}>
+      <p className="text-xs font-semibold uppercase tracking-wider text-muted">
+        Link replacement paddle
+      </p>
+      <p className="mt-1 text-sm text-muted">
+        Enter an unregistered factory NFC ID. It will show as Replacement under
+        the original coverage.
+      </p>
+      <div className="mt-3 flex flex-wrap gap-2">
+        <input
+          className="staff-replacement__input"
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+          placeholder="NB-…"
+          autoComplete="off"
+          spellCheck={false}
+          disabled={busy}
+          required
+        />
+        <button className="btn" type="submit" disabled={busy || !value.trim()}>
+          {busy ? "Linking…" : "Link replacement"}
+        </button>
+      </div>
+      {message ? <p className="mt-2 text-sm text-muted">{message}</p> : null}
+    </form>
   );
 }
 

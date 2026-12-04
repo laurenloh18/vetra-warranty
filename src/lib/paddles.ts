@@ -412,13 +412,26 @@ export async function batchStats() {
     label: string;
     size: number;
     paddle_count: number;
+    /** Clean registered status only. */
     registered: number;
+    /** Paddles with an activated warranty (registered or flagged). */
+    warranty_registered: number;
+    /** Distinct verified owner emails across all batches. */
+    registered_customers: number;
     flagged: number;
     revoked: number;
   }>(
     `select b.id as batch_id, b.label, b.size,
             count(p.id)::int as paddle_count,
             count(*) filter (where p.status = 'registered')::int as registered,
+            count(*) filter (
+              where p.status in ('registered', 'flagged')
+            )::int as warranty_registered,
+            (
+              select count(distinct lower(r.customer_email))::int
+              from registrations r
+              where r.email_verified_at is not null
+            ) as registered_customers,
             count(*) filter (where p.status = 'flagged')::int as flagged,
             count(*) filter (where p.status = 'revoked')::int as revoked
      from paddle_batches b
@@ -556,16 +569,167 @@ export async function createClaim(input: {
   return { ok: true, claim: claim! };
 }
 
-export async function listClaims(status?: string): Promise<Claim[]> {
+export type ClaimListRow = Claim & {
+  replacement_paddle_id: string | null;
+};
+
+export async function listClaims(status?: string): Promise<ClaimListRow[]> {
   if (status) {
-    return sql<Claim>(
-      `select * from claims where status = $1 order by created_at desc limit 100`,
+    return sql<ClaimListRow>(
+      `select c.*, rp.id as replacement_paddle_id
+       from claims c
+       left join paddles rp on rp.replaces_paddle_id = c.paddle_id
+       where c.status = $1
+       order by c.created_at desc
+       limit 100`,
       [status],
     );
   }
-  return sql<Claim>(
-    `select * from claims order by created_at desc limit 100`,
+  return sql<ClaimListRow>(
+    `select c.*, rp.id as replacement_paddle_id
+     from claims c
+     left join paddles rp on rp.replaces_paddle_id = c.paddle_id
+     order by c.created_at desc
+     limit 100`,
   );
+}
+
+export async function getClaimById(id: number): Promise<Claim | null> {
+  return sqlOne<Claim>("select * from claims where id = $1", [id]);
+}
+
+export async function getReplacementForOriginal(
+  originalPaddleId: string,
+): Promise<Paddle | null> {
+  return sqlOne<Paddle>(
+    `select * from paddles where replaces_paddle_id = $1 order by created_at asc limit 1`,
+    [originalPaddleId.toUpperCase()],
+  );
+}
+
+/**
+ * Link an unregistered factory NFC ID as the warranty replacement for an
+ * approved claim’s original paddle. The replacement inherits original coverage.
+ */
+export async function linkReplacementPaddle(opts: {
+  claimId: number;
+  replacementPaddleId: string;
+  staffEmail: string;
+}): Promise<{ ok: true; replacementId: string } | { ok: false; error: string }> {
+  const claim = await getClaimById(opts.claimId);
+  if (!claim) return { ok: false, error: "Claim not found." };
+  if (claim.status !== "approved") {
+    return {
+      ok: false,
+      error: "Approve the claim before linking a replacement paddle.",
+    };
+  }
+
+  const originalId = claim.paddle_id.toUpperCase();
+  const original = await getPaddle(originalId);
+  if (!original) return { ok: false, error: "Original paddle not found." };
+  if (original.replaces_paddle_id) {
+    return {
+      ok: false,
+      error: "This paddle is already a replacement. Link against the original.",
+    };
+  }
+  if (original.status === "revoked") {
+    return {
+      ok: false,
+      error: "Cannot link a replacement to a revoked paddle.",
+    };
+  }
+
+  const existing = await getReplacementForOriginal(originalId);
+  if (existing) {
+    return {
+      ok: false,
+      error: `A replacement is already linked (${existing.id}).`,
+    };
+  }
+
+  const replacementId = opts.replacementPaddleId.trim().toUpperCase();
+  if (!replacementId) {
+    return { ok: false, error: "Enter a replacement paddle ID." };
+  }
+  if (replacementId === originalId) {
+    return {
+      ok: false,
+      error: "Replacement ID must be different from the original paddle.",
+    };
+  }
+
+  const replacement = await getPaddle(replacementId);
+  if (!replacement) {
+    return {
+      ok: false,
+      error: "That paddle ID is not in the factory registry.",
+    };
+  }
+  if (replacement.replaces_paddle_id) {
+    return {
+      ok: false,
+      error: `That paddle is already a replacement for ${replacement.replaces_paddle_id}.`,
+    };
+  }
+  if (replacement.status === "revoked") {
+    return { ok: false, error: "That paddle has been revoked." };
+  }
+  if (replacement.status !== "unregistered") {
+    return {
+      ok: false,
+      error:
+        "Replacement must be an unregistered factory ID (not already registered).",
+    };
+  }
+
+  const replacementReg = await getRegistration(replacementId);
+  if (replacementReg) {
+    return {
+      ok: false,
+      error: "Replacement paddle already has a registration on file.",
+    };
+  }
+
+  await sql(
+    `update paddles
+     set replaces_paddle_id = $1, status = 'registered'
+     where id = $2`,
+    [originalId, replacementId],
+  );
+  await sql(
+    `insert into paddle_events (paddle_id, event_type, detail, staff_email)
+     values ($1, $2, $3, $4)`,
+    [
+      originalId,
+      "replacement_linked",
+      `Replacement ${replacementId} linked for claim #${opts.claimId}`,
+      opts.staffEmail,
+    ],
+  );
+  await sql(
+    `insert into paddle_events (paddle_id, event_type, detail, staff_email)
+     values ($1, $2, $3, $4)`,
+    [
+      replacementId,
+      "replacement_linked",
+      `Linked as replacement for ${originalId} (claim #${opts.claimId})`,
+      opts.staffEmail,
+    ],
+  );
+  await sql(
+    `update claims
+     set staff_notes = case
+           when staff_notes is null or btrim(staff_notes) = '' then $1
+           else staff_notes || ' · ' || $1
+         end,
+         updated_at = now()
+     where id = $2`,
+    [`Replacement linked: ${replacementId}`, opts.claimId],
+  );
+
+  return { ok: true, replacementId };
 }
 
 export async function updateClaimStatus(

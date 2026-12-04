@@ -1,7 +1,10 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { SiteFooter } from "@/components/SiteFooter";
-import { StaffClaimActions } from "@/components/StaffActions";
+import {
+  StaffClaimActions,
+  StaffReplacementLink,
+} from "@/components/StaffActions";
 import { getStaffSession } from "@/lib/auth";
 import { listClaims } from "@/lib/paddles";
 import type { ClaimStatus } from "@/lib/types";
@@ -61,8 +64,8 @@ export default async function StaffClaimsPage({ searchParams }: Props) {
       <main className="mx-auto max-w-5xl px-5 py-10 md:px-10">
         <h1 className="font-display text-5xl">Claims queue</h1>
         <p className="mt-2 text-muted">
-          Customer warranty claims for registered paddles. Status buttons update
-          workflow only.
+          Customer warranty claims for registered paddles. After Approve, link a
+          replacement paddle ID so the new NFC inherits original coverage.
         </p>
 
         <div className="claim-filters mt-6" role="tablist" aria-label="Claim status">
@@ -127,6 +130,15 @@ export default async function StaffClaimsPage({ searchParams }: Props) {
                   <p className="mt-2 text-sm text-muted">
                     Staff notes: {claim.staff_notes}
                   </p>
+                ) : null}
+                {claim.status === "approved" ? (
+                  <div className="mt-4 border-t border-line pt-4">
+                    <StaffReplacementLink
+                      claimId={claim.id}
+                      originalPaddleId={claim.paddle_id}
+                      replacementPaddleId={claim.replacement_paddle_id}
+                    />
+                  </div>
                 ) : null}
               </article>
             ))
