@@ -53,11 +53,12 @@ In production, set the same bootstrap vars (or insert staff in the database) plu
 
 Stable IDs always seeded (even if the random factory batch already exists):
 
-- `VP-22SAMPLEMYA` — unregistered demo (preferred preview URL)
-- `VP-22SAMPLEMYB`
-- `VP-22MEXBBF2F`
+- `NB-22SAMPLEMYA` — unregistered demo (preferred preview URL)
+- `NB-22SAMPLEMYB`
+- `NB-22MEXBBF2F`
+- Legacy `VP-22SAMPLEMYA` / `VP-22SAMPLEMYB` / `VP-22MEXBBF2F` still resolve
 
-Example: `http://127.0.0.1:3000/warranty/VP-22SAMPLEMYA`
+Example: `http://127.0.0.1:3000/warranty/NB-22SAMPLEMYA`
 
 Other factory IDs are random per environment and will 404 if copied from an old DB.
 
@@ -89,12 +90,12 @@ paddle_id,nfc_url
 Example:
 
 ```text
-VP-23456789AB,https://www.vetrapickleball.com/warranty/VP-23456789AB
+NB-23456789AB,https://www.vetrapickleball.com/warranty/NB-23456789AB
 ```
 
 Override the public URL base with env `PUBLIC_WARRANTY_BASE` if needed during staging.
 
-IDs use format `VP-` + 10 unambiguous characters. First batch id: `batch-2026-01`.
+IDs use format `NB-` + 10 unambiguous characters (legacy `VP-` IDs still resolve). First batch id: `batch-2026-01`.
 
 ## Shopify: map `/warranty` to this app
 

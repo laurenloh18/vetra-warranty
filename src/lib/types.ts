@@ -108,9 +108,16 @@ export const FIRST_BATCH_ID = "batch-2026-01";
 /**
  * Stable demo / preview paddle IDs always present after seed.
  * Factory batch IDs are otherwise random per environment.
+ * Primary customer-facing samples use NB-; legacy VP- IDs still resolve.
  */
 export const DEMO_PADDLE_IDS = [
+  "NB-22SAMPLEMYA",
+  "NB-22SAMPLEMYB",
+  "NB-22MEXBBF2F",
   "VP-22SAMPLEMYA",
   "VP-22SAMPLEMYB",
   "VP-22MEXBBF2F",
 ] as const;
+
+/** Preferred demo ID for Lauren / Try Live testing. */
+export const DEMO_PADDLE_ID = "NB-22SAMPLEMYA";

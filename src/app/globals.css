@@ -644,6 +644,50 @@ textarea {
   color: #0c0c0c;
 }
 
+.paddle-id-input {
+  display: flex;
+  align-items: stretch;
+  width: 100%;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 0.85rem;
+  background: rgba(255, 255, 255, 0.05);
+  overflow: hidden;
+}
+
+.paddle-id-input:focus-within {
+  border-color: rgba(255, 90, 31, 0.65);
+  box-shadow: 0 0 0 3px rgba(255, 90, 31, 0.18);
+}
+
+.paddle-id-input__prefix {
+  display: flex;
+  align-items: center;
+  padding: 0.85rem 0 0.85rem 1rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: rgba(255, 255, 255, 0.72);
+  user-select: none;
+  pointer-events: none;
+}
+
+.paddle-id-input__suffix {
+  flex: 1;
+  min-width: 0;
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  background: transparent !important;
+  padding-left: 0.15rem !important;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  letter-spacing: 0.04em;
+}
+
+.paddle-id-input__suffix:focus {
+  border: 0 !important;
+  box-shadow: none !important;
+}
+
 .customer-shell .btn:not(.btn-solar) {
   background: rgba(255, 255, 255, 0.08);
   border: 1px solid rgba(255, 255, 255, 0.16);
