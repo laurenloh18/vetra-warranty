@@ -573,6 +573,17 @@ textarea {
   color: rgba(255, 255, 255, 0.45);
 }
 
+.scan-lookup__link {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  text-decoration-thickness: 1px;
+}
+
+.scan-lookup__link:hover {
+  color: #fff;
+}
+
 .auth-mark {
   position: relative;
   width: 7.5rem;

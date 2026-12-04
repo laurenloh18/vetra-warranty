@@ -235,7 +235,7 @@ export default async function WarrantyPaddlePage({
 
         <p className="scan-lookup">
           Wrong paddle?{" "}
-          <Link href="/warranty" className="underline underline-offset-4">
+          <Link href="/warranty" className="scan-lookup__link">
             Look up another ID
           </Link>
         </p>

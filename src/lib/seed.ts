@@ -5,6 +5,7 @@ import type pg from "pg";
 import { hashPassword } from "./auth-hash";
 import { createPaddleId } from "./ids";
 import {
+  DEMO_EXPIRED_PADDLE_ID,
   DEMO_PADDLE_IDS,
   FIRST_BATCH_ID,
   FIRST_BATCH_SIZE,
@@ -137,6 +138,65 @@ export async function ensureSeeded(): Promise<void> {
       [id, FIRST_BATCH_ID],
     );
   }
+
+  await ensureExpiredWarrantyDemo(query);
+}
+
+async function ensureExpiredWarrantyDemo(
+  query: <T = Record<string, unknown>>(
+    text: string,
+    params?: unknown[],
+  ) => Promise<T[]>,
+): Promise<void> {
+  const existing = await query<{ id: number }>(
+    "select id from registrations where paddle_id = $1",
+    [DEMO_EXPIRED_PADDLE_ID],
+  );
+  if (existing[0]) {
+    await query(`update paddles set status = 'registered' where id = $1`, [
+      DEMO_EXPIRED_PADDLE_ID,
+    ]);
+    await query(
+      `update registrations
+       set warranty_starts_at = '2024-01-15',
+           warranty_ends_at = '2024-07-15',
+           purchase_date = '2024-01-15',
+           email_verified_at = coalesce(email_verified_at, now()),
+           flags = array_remove(flags, 'pending_verification')
+       where paddle_id = $1`,
+      [DEMO_EXPIRED_PADDLE_ID],
+    );
+    return;
+  }
+
+  const retailer = await query<{ id: number }>(
+    `select id from retailers
+     where country = 'MY' and authorized = true
+     order by id asc
+     limit 1`,
+  );
+  if (!retailer[0]) return;
+
+  await query(
+    `insert into paddles (id, batch_id, status)
+     values ($1, $2, 'registered')
+     on conflict (id) do update set status = 'registered'`,
+    [DEMO_EXPIRED_PADDLE_ID, FIRST_BATCH_ID],
+  );
+
+  await query(
+    `insert into registrations (
+       paddle_id, country, retailer_id, purchase_date,
+       customer_name, customer_email, customer_phone,
+       warranty_starts_at, warranty_ends_at, flags, email_verified_at
+     ) values (
+       $1, 'MY', $2, '2024-01-15',
+       'Demo Expired Owner', 'expired.demo@vetra.test', null,
+       '2024-01-15', '2024-07-15', '{}', now()
+     )
+     on conflict (paddle_id) do nothing`,
+    [DEMO_EXPIRED_PADDLE_ID, retailer[0].id],
+  );
 }
 
 async function getRawQuery(): Promise<

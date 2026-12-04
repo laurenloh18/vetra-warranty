@@ -10,7 +10,7 @@ export default function WarrantyLookupPage() {
             Authenticity
           </p>
           <h1 className="anim-rise-delay font-display scan-headline" style={{ fontSize: "clamp(2.5rem, 10vw, 3.75rem)" }}>
-            Find a paddle
+            Find your paddle
           </h1>
           <p className="anim-rise-late scan-genuine">
             Enter the paddle ID from your NFC link to verify your paddle and

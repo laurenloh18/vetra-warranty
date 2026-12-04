@@ -36,6 +36,7 @@ export function RegisterForm({
   const [purchaseDate, setPurchaseDate] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
   const [receipt, setReceipt] = useState<File | null>(null);
+  const [acceptedPolicies, setAcceptedPolicies] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loadingRetailers, setLoadingRetailers] = useState(false);
@@ -79,6 +80,12 @@ export function RegisterForm({
     const purchaseDateIso = parsePurchaseDateInput(purchaseDate);
     if (!purchaseDateIso) {
       setError("Enter purchase date as dd/mm/yyyy.");
+      return;
+    }
+    if (!acceptedPolicies) {
+      setError(
+        "Please confirm you agree to the Terms & Conditions and have read the Warranty Policy.",
+      );
       return;
     }
     setLoading(true);
@@ -192,13 +199,46 @@ export function RegisterForm({
         </div>
       </div>
 
+      <label className="flex items-start gap-3 text-sm text-white/75">
+        <input
+          type="checkbox"
+          className="mt-1 h-4 w-4 shrink-0 accent-[var(--solar)]"
+          checked={acceptedPolicies}
+          onChange={(e) => setAcceptedPolicies(e.target.checked)}
+          required
+        />
+        <span>
+          I agree to the{" "}
+          <a
+            href="#"
+            className="underline underline-offset-4"
+            onClick={(e) => e.preventDefault()}
+          >
+            Terms &amp; Conditions
+          </a>{" "}
+          and confirm I have read the{" "}
+          <a
+            href="#"
+            className="underline underline-offset-4"
+            onClick={(e) => e.preventDefault()}
+          >
+            Warranty Policy
+          </a>
+          .
+        </span>
+      </label>
+
       {error ? (
         <div className="rounded-2xl border border-danger/30 bg-danger/10 px-4 py-3 text-sm text-danger">
           {error}
         </div>
       ) : null}
 
-      <button className="btn btn-solar" type="submit" disabled={loading}>
+      <button
+        className="btn btn-solar"
+        type="submit"
+        disabled={loading || !acceptedPolicies}
+      >
         {loading ? "Activating…" : "Activate 6-month warranty"}
       </button>
       <p className="text-sm text-muted">

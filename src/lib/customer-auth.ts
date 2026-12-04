@@ -5,7 +5,10 @@ import { validateCustomerPassword } from "./customer-password";
 import { checkRateLimit, clientIp } from "./rate-limit";
 import { sql, sqlOne } from "./db";
 
-export { CUSTOMER_PASSWORD_RULES, validateCustomerPassword } from "./customer-password";
+export {
+  CUSTOMER_PASSWORD_HELP,
+  validateCustomerPassword,
+} from "./customer-password";
 
 /** v2 bumps invalidate older Try Live / preview sessions without wiping data. */
 const COOKIE = "vetra_customer_session_v2";

@@ -114,6 +114,7 @@ export const DEMO_PADDLE_IDS = [
   "NB-22SAMPLEMYA",
   "NB-22SAMPLEMYB",
   "NB-22MEXBBF2F",
+  "NB-22EXPIRED01",
   "VP-22SAMPLEMYA",
   "VP-22SAMPLEMYB",
   "VP-22MEXBBF2F",
@@ -121,3 +122,6 @@ export const DEMO_PADDLE_IDS = [
 
 /** Preferred demo ID for Lauren / Try Live testing. */
 export const DEMO_PADDLE_ID = "NB-22SAMPLEMYA";
+
+/** Registered paddle with an expired warranty window (demo). */
+export const DEMO_EXPIRED_PADDLE_ID = "NB-22EXPIRED01";
