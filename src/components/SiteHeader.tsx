@@ -24,7 +24,7 @@ export function SiteHeader({
           <img
             src={LOGO}
             alt="Vetra"
-            className="h-12 w-auto brightness-0 invert md:h-14"
+            className="h-16 w-auto brightness-0 invert md:h-[4.5rem]"
           />
           <span className="sr-only">Vetra Pickleball</span>
         </Link>
@@ -43,7 +43,7 @@ export function SiteHeader({
         <img
           src={LOGO}
           alt="Vetra"
-          className={`h-11 w-auto md:h-[3.25rem] ${dark ? "brightness-0 invert" : ""}`}
+          className={`h-14 w-auto md:h-16 ${dark ? "brightness-0 invert" : ""}`}
         />
         <span className="sr-only">Vetra Pickleball</span>
       </Link>
