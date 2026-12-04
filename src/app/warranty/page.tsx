@@ -13,8 +13,8 @@ export default function WarrantyLookupPage() {
             Find a paddle
           </h1>
           <p className="anim-rise-late scan-genuine">
-            Enter the paddle ID from your NFC link or packaging to confirm it’s
-            genuine and register warranty.
+            Enter the paddle ID from your NFC link to confirm it’s genuine and
+            register warranty.
           </p>
         </div>
         <div className="scan-panel anim-rise-late">

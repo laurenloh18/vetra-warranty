@@ -13,7 +13,7 @@ export default function WarrantyNotFound() {
           </h1>
           <p className="anim-rise-late scan-genuine">
             That paddle ID is not in Vetra’s authenticity registry. Double-check
-            the NFC link or packaging code.
+            the ID from your NFC link.
           </p>
           <Link href="/warranty" className="anim-rise-late btn btn-solar scan-cta">
             Try another ID
