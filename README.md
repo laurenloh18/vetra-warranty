@@ -103,18 +103,18 @@ IDs use format `NB-` + 10 unambiguous characters (legacy `VP-` IDs still resolve
 
 Shopify cannot currently be configured from this workspace. Lauren should pick one of:
 
-### Option A — Reverse proxy (preferred, same domain)
+### Option A — Cloudflare reverse proxy (preferred, same address bar)
 
-Keep customer-facing URLs on `www.vetrapickleball.com/warranty/*`.
+Keep customer-facing URLs on `www.vetrapickleball.com/warranty/*` while Cloudflare fetches this app.
 
-1. Publish this app (Cursor publish-app) and note the live host.
-2. In Shopify / CDN / hosting layer that fronts `vetrapickleball.com`, add a reverse proxy:
-   - Path: `/warranty` and `/warranty/*` (also `/api/*` used by the warranty UI, **or** proxy the whole app host under a path)
-   - Target: the published app origin
-3. Ensure `Host` / forwarded headers allow the app to generate correct absolute URLs if needed.
-4. Factory CSV already emits `https://www.vetrapickleball.com/warranty/{id}` — program NFC chips with those URLs.
+1. Live origin today: `https://vetra-warranty.apps.grok.bot`.
+2. Domain must be on a **Vetra-owned** Cloudflare zone (nameserver cutover). Shopify’s own `cf-ray` edge is not enough for Workers.
+3. Worker must call the origin with `Host: vetra-warranty.apps.grok.bot` (brand `Host` → origin **404**) and set `X-Forwarded-Host` / `X-Forwarded-Proto` to the browser host.
+4. Proxy at least: `/warranty*`, `/api/warranty*`, `/api/customer*`, `/api/retailers*`, `/api/staff*`, `/_next*`, and preferably `/staff*`.
+5. After the Worker works, disable the interim Shopify `/warranty` redirect + theme 404 JS so traffic is not double-bounced to `apps.grok.bot`.
+6. Factory CSV already emits `https://www.vetrapickleball.com/warranty/{id}` — keep NFC chips on the brand host.
 
-If the proxy only covers `/warranty` and not `/api`, configure the Next app behind a path prefix or serve API under `/warranty/api` in a follow-up. Simplest path for v1: proxy the published hostname for warranty traffic and use Shopify **URL redirects** from `/warranty/:id` → published URL while refining proxy rules.
+Full Lauren-facing clicks + Worker paste: Project store `docs/cloudflare-warranty-proxy.md`.
 
 ### Option B — Shopify URL redirects (fast interim)
 
@@ -133,14 +133,14 @@ If Vetra already uses Cloudflare or a reverse proxy in front of Shopify:
 
 ```nginx
 location /warranty/ {
-  proxy_pass https://{published-app-host}/warranty/;
-  proxy_set_header Host {published-app-host};
-  proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+  proxy_pass https://vetra-warranty.apps.grok.bot/warranty/;
+  proxy_set_header Host vetra-warranty.apps.grok.bot;
+  proxy_set_header X-Forwarded-Host $host;
   proxy_set_header X-Forwarded-Proto $scheme;
 }
 ```
 
-Also forward `/api/retailers`, `/api/warranty/`, and `/api/staff/` (staff can stay on the published host only if preferred).
+Also forward `/api/retailers`, `/api/warranty/`, `/api/customer/`, `/api/staff/`, and `/_next/` the same way.
 
 ## Database / publish
 
@@ -162,6 +162,9 @@ Also forward `/api/retailers`, `/api/warranty/`, and `/api/staff/` (staff can st
 | `RESEND_API_KEY` | **Required for hosted** — Resend API key; verification/claim codes are emailed only (never returned in HTTP/JSON) |
 | `EMAIL_FROM` | **Required for hosted** — verified Resend From address (e.g. `Vetra Warranty <warranty@yourdomain.com>`) |
 | `PUBLIC_WARRANTY_BASE` | Defaults to `https://www.vetrapickleball.com/warranty` |
+| `PUBLIC_SITE_ORIGIN` | Optional brand origin (defaults from `PUBLIC_WARRANTY_BASE`) for absolute URLs behind a proxy |
+| `SESSION_COOKIE_DOMAIN` | Optional cookie Domain (e.g. `.vetrapickleball.com`) so apex + `www` share staff/customer sessions |
+| `TRUSTED_PROXY_HOSTS` | Optional comma-separated extra hosts allowed in `X-Forwarded-Host` |
 
 ### Email setup (Lauren) — Resend
 

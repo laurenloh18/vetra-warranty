@@ -3,6 +3,10 @@ import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { hashPassword, verifyPasswordOrDummy } from "./auth-hash";
 import { checkRateLimit, clientIp } from "./rate-limit";
 import { sqlOne } from "./db";
+import {
+  sessionCookieClearOptions,
+  sessionCookieOptions,
+} from "./session-cookie";
 
 export { hashPassword };
 export { verifyPassword } from "./auth-hash";
@@ -148,19 +152,13 @@ export async function loginStaff(
     exp: Date.now() + SESSION_DAYS * 24 * 60 * 60 * 1000,
   });
   const jar = await cookies();
-  jar.set(COOKIE, token, {
-    httpOnly: true,
-    sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
-    path: "/",
-    maxAge: SESSION_DAYS * 24 * 60 * 60,
-  });
+  jar.set(COOKIE, token, sessionCookieOptions(SESSION_DAYS * 24 * 60 * 60));
   return { ok: true, name: user.name };
 }
 
 export async function logoutStaff(): Promise<void> {
   const jar = await cookies();
-  jar.delete(COOKIE);
+  jar.delete(sessionCookieClearOptions(COOKIE));
 }
 
 export async function getStaffSession(): Promise<SessionPayload | null> {
