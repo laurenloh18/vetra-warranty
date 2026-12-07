@@ -239,7 +239,6 @@ export default async function WarrantyPaddlePage({
         {unregistered ? (
           <UnregisteredRegisterFlow
             paddleId={livePaddle.id}
-            productLine={productLine}
             initialCustomer={customerInfo}
           />
         ) : null}

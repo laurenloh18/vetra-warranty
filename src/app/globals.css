@@ -573,14 +573,6 @@ textarea {
   color: rgba(255, 255, 255, 0.82);
 }
 
-.scan-product--under-serial {
-  margin: 0.35rem auto 0;
-  text-align: center;
-  font-size: 0.84rem;
-  font-weight: 600;
-  color: rgba(255, 255, 255, 0.55);
-}
-
 .scan-serial {
   margin-top: auto;
   padding-top: 2.5rem;

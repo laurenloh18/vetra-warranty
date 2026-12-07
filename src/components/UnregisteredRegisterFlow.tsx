@@ -10,11 +10,9 @@ import { RegisterForm } from "@/components/RegisterForm";
 
 export function UnregisteredRegisterFlow({
   paddleId,
-  productLine = null,
   initialCustomer = null,
 }: {
   paddleId: string;
-  productLine?: string | null;
   initialCustomer?: CustomerInfo | null;
 }) {
   const [showRegions, setShowRegions] = useState(false);
@@ -63,9 +61,6 @@ export function UnregisteredRegisterFlow({
         <p className="scan-serial scan-serial--under-cta">
           Paddle ID <span>{paddleId}</span>
         </p>
-        {productLine ? (
-          <p className="scan-product scan-product--under-serial">{productLine}</p>
-        ) : null}
       </div>
 
       {showRegions ? (
