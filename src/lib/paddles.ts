@@ -400,6 +400,7 @@ export async function factoryCsvRows(batchId?: string): Promise<
     url: string;
   }>
 > {
+  // Factory export is the Nebula NFC set (NB- only). Legacy VP demos stay resolvable but are not programmed chips.
   const rows = batchId
     ? await sql<{
         id: string;
@@ -408,7 +409,7 @@ export async function factoryCsvRows(batchId?: string): Promise<
         core: string | null;
       }>(
         `select id, product, colour, core from paddles
-         where batch_id = $1
+         where batch_id = $1 and id like 'NB-%'
          order by colour nulls last, id`,
         [batchId],
       )
@@ -417,7 +418,11 @@ export async function factoryCsvRows(batchId?: string): Promise<
         product: string | null;
         colour: string | null;
         core: string | null;
-      }>(`select id, product, colour, core from paddles order by colour nulls last, id`);
+      }>(
+        `select id, product, colour, core from paddles
+         where id like 'NB-%'
+         order by colour nulls last, id`,
+      );
   return rows.map((r) => ({
     id: r.id,
     product: r.product || "Project Nebula",
@@ -443,7 +448,7 @@ export async function batchStats() {
     revoked: number;
   }>(
     `select b.id as batch_id, b.label, b.size,
-            count(p.id)::int as paddle_count,
+            count(p.id) filter (where p.id like 'NB-%')::int as paddle_count,
             count(*) filter (where p.status = 'registered')::int as registered,
             count(*) filter (
               where p.status in ('registered', 'flagged')
