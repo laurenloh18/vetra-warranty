@@ -570,7 +570,7 @@ textarea {
   font-size: 0.92rem;
   font-weight: 650;
   letter-spacing: 0.01em;
-  color: var(--ink);
+  color: rgba(255, 255, 255, 0.82);
 }
 
 .scan-product--under-serial {
@@ -578,7 +578,7 @@ textarea {
   text-align: center;
   font-size: 0.84rem;
   font-weight: 600;
-  color: var(--muted);
+  color: rgba(255, 255, 255, 0.55);
 }
 
 .scan-serial {
