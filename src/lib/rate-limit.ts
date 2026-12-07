@@ -31,14 +31,39 @@ export function normalizePaddleKey(id: string): string {
   return id.trim().toUpperCase();
 }
 
+function looksLikeIp(value: string): boolean {
+  // Basic IPv4 / IPv6 shape check — reject header injection junk.
+  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(value)) return true;
+  if (/^[0-9a-fA-F:]+$/.test(value) && value.includes(":")) return true;
+  return false;
+}
+
 /**
- * Client IP for rate limiting.
+ * Platform-trusted client IP for rate limiting.
  *
- * Do not trust CF-Connecting-IP, X-Cursor-Client-IP, X-Forwarded-For, or
- * similar headers here — on a public app they are attacker-controlled and
- * enable bucket rotation. Prefer subject keys (email, paddle id). Returns
- * null when no trustworthy IP is available so callers skip shared IP buckets.
+ * Trust only Cursor's injected `x-cursor-client-ip` (set by the host, not the
+ * browser). Do not trust CF-Connecting-IP / X-Forwarded-For here — on a public
+ * origin without a locked edge those are attacker-controlled and enable bucket
+ * rotation. When unavailable, callers must use email/paddle keys plus a global
+ * soft cap (never a shared "unknown" IP bucket).
  */
-export function clientIp(_req: { headers: Headers }): string | null {
+export function clientIp(req: { headers: Headers }): string | null {
+  const cursor = req.headers.get("x-cursor-client-ip")?.trim();
+  if (cursor && looksLikeIp(cursor) && cursor.length <= 64) {
+    return `cursor:${cursor}`;
+  }
   return null;
+}
+
+/** Soft global cap for expensive side effects (email sends, bcrypt storms). */
+export function checkGlobalSoftCap(opts: {
+  action: string;
+  limit: number;
+  windowMs?: number;
+}): { ok: true } | { ok: false; retryAfterSec: number } {
+  return checkRateLimit({
+    key: `global:${opts.action}`,
+    limit: opts.limit,
+    windowMs: opts.windowMs ?? 60 * 60 * 1000,
+  });
 }

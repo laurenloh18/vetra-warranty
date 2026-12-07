@@ -145,8 +145,16 @@ export default async function WarrantyPaddlePage({
     ? await getClaimForPaddle(livePaddle.id)
     : null;
   const hasClaim = Boolean(existingClaim);
-  const showClaimForm = activated && active && !isReplacement && !hasClaim;
-  const showClaimSubmitted = activated && !isReplacement && hasClaim;
+  const ownsRegistration =
+    Boolean(customer) &&
+    Boolean(coverageRegistration) &&
+    coverageRegistration!.customer_email.trim().toLowerCase() ===
+      customer!.email.trim().toLowerCase();
+  // Claim form / details only for the verified owner — not the public NFC view.
+  const showClaimForm =
+    activated && active && !isReplacement && !hasClaim && ownsRegistration;
+  const showClaimSubmitted =
+    activated && !isReplacement && hasClaim && ownsRegistration;
 
   const ctaHref = revoked
     ? undefined
@@ -297,14 +305,20 @@ export default async function WarrantyPaddlePage({
                     <dd>{paddle.replaces_paddle_id}</dd>
                   </div>
                 ) : null}
-                <div className="scan-meta__wide">
-                  <dt>Coverage window</dt>
-                  <dd>
-                    {formatDisplayDate(coverageRegistration.warranty_starts_at)}{" "}
-                    →{" "}
-                    {formatDisplayDate(coverageRegistration.warranty_ends_at)}
-                  </dd>
-                </div>
+                {ownsRegistration ? (
+                  <div className="scan-meta__wide">
+                    <dt>Coverage window</dt>
+                    <dd>
+                      {formatDisplayDate(
+                        coverageRegistration.warranty_starts_at,
+                      )}{" "}
+                      →{" "}
+                      {formatDisplayDate(
+                        coverageRegistration.warranty_ends_at,
+                      )}
+                    </dd>
+                  </div>
+                ) : null}
               </dl>
               {!isReplacement && livePaddle.status === "flagged" ? (
                 <p className="mt-4 text-sm text-white/55">
@@ -349,6 +363,7 @@ export default async function WarrantyPaddlePage({
                 </dl>
               </section>
             ) : null}
+
           </div>
         ) : null}
 

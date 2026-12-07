@@ -27,11 +27,13 @@ export async function POST(req: NextRequest) {
       return publicJson(result, { status: 400 });
     }
     if (result.needsVerification) {
+      // Always the same success shape for new, pending, and existing emails.
       return publicJson({
         ok: true,
         needsVerification: true,
         email: result.email,
-        message: "Check your email for a verification code to finish sign-up.",
+        message:
+          "If that email can be verified, a code was sent. Enter it to continue.",
       });
     }
     return publicJson({

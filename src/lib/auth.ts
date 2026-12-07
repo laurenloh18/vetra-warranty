@@ -91,17 +91,16 @@ export async function loginStaff(
   req?: { headers: Headers },
 ): Promise<{ ok: true; name: string } | { ok: false; error: string }> {
   const normalized = email.toLowerCase().trim();
-  // Prefer email buckets. Skip IP limits when no trustworthy IP is available
-  // (avoids a shared "unknown" bucket that one visitor can exhaust for everyone).
+  const ip = req ? clientIp(req) : null;
+  // Soft per-email cap (does not hard-lock the account for every network).
   const emailLimit = checkRateLimit({
     key: `staff-login:email:${normalized}`,
-    limit: 10,
+    limit: 20,
     windowMs: 60 * 60 * 1000,
   });
   if (!emailLimit.ok) {
     return { ok: false, error: "Too many login attempts. Try again later." };
   }
-  const ip = req ? clientIp(req) : null;
   if (ip) {
     const ipLimit = checkRateLimit({
       key: `staff-login:ip:${ip}`,
@@ -113,8 +112,10 @@ export async function loginStaff(
     }
   }
 
-  const lock = loginLocks.get(lockKey(normalized));
-  if (lock && Date.now() < lock.lockedUntil) {
+  // Hard lock only when keyed by email+trusted IP (never email-wide DoS).
+  const lk = `${lockKey(normalized)}|${ip ?? "noip"}`;
+  const lock = loginLocks.get(lk);
+  if (ip && lock && Date.now() < lock.lockedUntil) {
     return {
       ok: false,
       error: "Account temporarily locked. Try again in a few minutes.",
@@ -131,19 +132,21 @@ export async function loginStaff(
 
   const valid = await verifyPasswordOrDummy(password, user?.password_hash);
   if (!user || !valid) {
-    const prev = loginLocks.get(lockKey(normalized)) ?? {
-      fails: 0,
-      lockedUntil: 0,
-    };
-    const fails = prev.fails + 1;
-    loginLocks.set(lockKey(normalized), {
-      fails,
-      lockedUntil: fails >= 5 ? Date.now() + 15 * 60 * 1000 : 0,
-    });
+    if (ip) {
+      const prev = loginLocks.get(lk) ?? {
+        fails: 0,
+        lockedUntil: 0,
+      };
+      const fails = prev.fails + 1;
+      loginLocks.set(lk, {
+        fails,
+        lockedUntil: fails >= 5 ? Date.now() + 15 * 60 * 1000 : 0,
+      });
+    }
     return { ok: false, error: "Invalid email or password" };
   }
 
-  loginLocks.delete(lockKey(normalized));
+  loginLocks.delete(lk);
 
   const token = sign({
     email: user.email,
