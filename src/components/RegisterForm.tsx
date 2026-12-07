@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
-import { COUNTRIES, type CountryCode } from "@/lib/types";
+import type { CustomerInfo } from "@/components/CustomerAuthPanel";
+import { CustomerLogoutButton } from "@/components/CustomerLogoutButton";
+import { parsePurchaseDateInput } from "@/lib/warranty";
 
 type RetailerOption = {
   id: number;
@@ -11,16 +12,29 @@ type RetailerOption = {
   authorized: boolean;
 };
 
-export function RegisterForm({ paddleId }: { paddleId: string }) {
-  const router = useRouter();
-  const [country, setCountry] = useState<CountryCode>("MY");
+/** Malaysia-only registration — other regions redirect via RegionChooser. */
+const REGISTER_COUNTRY = "MY" as const;
+
+function formatPurchaseDateInput(raw: string): string {
+  const digits = raw.replace(/\D/g, "").slice(0, 8);
+  if (digits.length <= 2) return digits;
+  if (digits.length <= 4) return `${digits.slice(0, 2)}/${digits.slice(2)}`;
+  return `${digits.slice(0, 2)}/${digits.slice(2, 4)}/${digits.slice(4)}`;
+}
+
+export function RegisterForm({
+  paddleId,
+  customer,
+}: {
+  paddleId: string;
+  customer: CustomerInfo;
+}) {
   const [retailers, setRetailers] = useState<RetailerOption[]>([]);
   const [retailerId, setRetailerId] = useState("");
   const [purchaseDate, setPurchaseDate] = useState("");
-  const [customerName, setCustomerName] = useState("");
-  const [customerEmail, setCustomerEmail] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
   const [receipt, setReceipt] = useState<File | null>(null);
+  const [acceptedPolicies, setAcceptedPolicies] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loadingRetailers, setLoadingRetailers] = useState(false);
@@ -29,7 +43,7 @@ export function RegisterForm({ paddleId }: { paddleId: string }) {
     let cancelled = false;
     setLoadingRetailers(true);
     setRetailerId("");
-    fetch(`/api/retailers?country=${country}`)
+    fetch(`/api/retailers?country=${REGISTER_COUNTRY}`)
       .then((r) => r.json())
       .then((data: { retailers: RetailerOption[] }) => {
         if (!cancelled) setRetailers(data.retailers ?? []);
@@ -43,7 +57,7 @@ export function RegisterForm({ paddleId }: { paddleId: string }) {
     return () => {
       cancelled = true;
     };
-  }, [country]);
+  }, []);
 
   const authorizedCount = useMemo(
     () => retailers.filter((r) => r.authorized).length,
@@ -61,14 +75,23 @@ export function RegisterForm({ paddleId }: { paddleId: string }) {
       setError("Please select an authorized retailer.");
       return;
     }
+    const purchaseDateIso = parsePurchaseDateInput(purchaseDate);
+    if (!purchaseDateIso) {
+      setError("Enter purchase date as dd/mm/yyyy.");
+      return;
+    }
+    if (!acceptedPolicies) {
+      setError(
+        "Please confirm you agree to the Terms and Conditions and have read the Warranty Policy.",
+      );
+      return;
+    }
     setLoading(true);
     try {
       const body = new FormData();
-      body.set("country", country);
+      body.set("country", REGISTER_COUNTRY);
       body.set("retailerId", retailerId);
-      body.set("purchaseDate", purchaseDate);
-      body.set("customerName", customerName);
-      body.set("customerEmail", customerEmail);
+      body.set("purchaseDate", purchaseDateIso);
       body.set("customerPhone", customerPhone);
       body.set("receipt", receipt);
       const res = await fetch(`/api/warranty/${paddleId}/register`, {
@@ -86,8 +109,9 @@ export function RegisterForm({ paddleId }: { paddleId: string }) {
         setLoading(false);
         return;
       }
-      router.push(`/warranty/${paddleId}?registered=1`);
-      router.refresh();
+      // Hard navigate so the success page re-reads paddle/registration
+      // (soft App Router transitions can keep a stale Unregistered chip).
+      window.location.assign(`/warranty/${paddleId}?registered=1`);
     } catch {
       setError("Network error. Please try again.");
       setLoading(false);
@@ -96,22 +120,15 @@ export function RegisterForm({ paddleId }: { paddleId: string }) {
 
   return (
     <form onSubmit={onSubmit} className="anim-rise-late mt-8 space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/10 bg-white/5 px-4 py-3 text-sm text-white/75">
+        <p>
+          Registering as{" "}
+          <span className="font-semibold text-white">{customer.name}</span> ·{" "}
+          {customer.email}
+        </p>
+        <CustomerLogoutButton />
+      </div>
       <div className="grid gap-5 md:grid-cols-2">
-        <div className="field">
-          <label htmlFor="country">Purchase country</label>
-          <select
-            id="country"
-            value={country}
-            onChange={(e) => setCountry(e.target.value as CountryCode)}
-            required
-          >
-            {COUNTRIES.map((c) => (
-              <option key={c.code} value={c.code}>
-                {c.name}
-              </option>
-            ))}
-          </select>
-        </div>
         <div className="field">
           <label htmlFor="retailer">Authorized retailer</label>
           <select
@@ -138,8 +155,7 @@ export function RegisterForm({ paddleId }: { paddleId: string }) {
           </select>
           {authorizedCount === 0 ? (
             <p className="text-sm text-warn">
-              No authorized retailers for this country yet. Choose another
-              country or contact Vetra.
+              No authorized retailers for Malaysia yet. Contact Vetra.
             </p>
           ) : null}
         </div>
@@ -147,11 +163,17 @@ export function RegisterForm({ paddleId }: { paddleId: string }) {
           <label htmlFor="purchaseDate">Purchase date</label>
           <input
             id="purchaseDate"
-            type="date"
+            type="text"
+            inputMode="numeric"
+            placeholder="dd/mm/yyyy"
+            autoComplete="off"
             value={purchaseDate}
-            onChange={(e) => setPurchaseDate(e.target.value)}
+            onChange={(e) =>
+              setPurchaseDate(formatPurchaseDateInput(e.target.value))
+            }
             required
-            max={new Date().toISOString().slice(0, 10)}
+            pattern="\d{2}/\d{2}/\d{4}"
+            maxLength={10}
           />
         </div>
         <div className="field">
@@ -165,27 +187,6 @@ export function RegisterForm({ paddleId }: { paddleId: string }) {
           />
         </div>
         <div className="field">
-          <label htmlFor="name">Your name</label>
-          <input
-            id="name"
-            value={customerName}
-            onChange={(e) => setCustomerName(e.target.value)}
-            required
-            autoComplete="name"
-          />
-        </div>
-        <div className="field">
-          <label htmlFor="email">Email</label>
-          <input
-            id="email"
-            type="email"
-            value={customerEmail}
-            onChange={(e) => setCustomerEmail(e.target.value)}
-            required
-            autoComplete="email"
-          />
-        </div>
-        <div className="field md:col-span-2">
           <label htmlFor="phone">Phone (optional)</label>
           <input
             id="phone"
@@ -197,18 +198,50 @@ export function RegisterForm({ paddleId }: { paddleId: string }) {
         </div>
       </div>
 
+      <label className="flex items-start gap-3 text-sm text-white/75">
+        <input
+          type="checkbox"
+          className="mt-1 h-4 w-4 shrink-0 accent-[var(--solar)]"
+          checked={acceptedPolicies}
+          onChange={(e) => setAcceptedPolicies(e.target.checked)}
+          required
+        />
+        <span>
+          I agree to the{" "}
+          <a
+            href="#"
+            className="policy-link"
+            onClick={(e) => e.preventDefault()}
+          >
+            Terms and Conditions
+          </a>{" "}
+          and confirm I have read the{" "}
+          <a
+            href="#"
+            className="policy-link"
+            onClick={(e) => e.preventDefault()}
+          >
+            Warranty Policy
+          </a>
+          .
+        </span>
+      </label>
+
       {error ? (
-        <div className="rounded-2xl border border-danger/30 bg-danger/5 px-4 py-3 text-sm text-danger">
+        <div className="rounded-2xl border border-danger/30 bg-danger/10 px-4 py-3 text-sm text-danger">
           {error}
         </div>
       ) : null}
 
-      <button className="btn btn-solar" type="submit" disabled={loading}>
+      <button
+        className="btn btn-solar"
+        type="submit"
+        disabled={loading || !acceptedPolicies}
+      >
         {loading ? "Activating…" : "Activate 6-month warranty"}
       </button>
       <p className="text-sm text-muted">
-        Warranty starts on your purchase date and runs for 6 months. Unauthorized
-        retailers are blocked; unusual cases are flagged for Vetra staff.
+        Warranty starts on your purchase date and runs for 6 months.
       </p>
     </form>
   );

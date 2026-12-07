@@ -1,4 +1,42 @@
-import { addMonths, differenceInCalendarDays, format, parseISO } from "date-fns";
+import {
+  addMonths,
+  differenceInCalendarDays,
+  format,
+  isValid,
+  parse,
+  parseISO,
+} from "date-fns";
+
+/**
+ * Accept purchase dates as dd/mm/yyyy (preferred UI) or yyyy-MM-dd (API/ISO).
+ * Returns canonical yyyy-MM-dd or null if invalid / future.
+ */
+export function parsePurchaseDateInput(raw: string): string | null {
+  const value = raw.trim();
+  if (!value) return null;
+
+  let date: Date | null = null;
+  if (/^\d{2}\/\d{2}\/\d{4}$/.test(value)) {
+    date = parse(value, "dd/MM/yyyy", new Date());
+  } else if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    date = parseISO(value);
+  }
+
+  if (!date || !isValid(date)) return null;
+
+  const iso = format(date, "yyyy-MM-dd");
+  // Reject values that don't round-trip (e.g. 31/02/2026).
+  if (
+    /^\d{2}\/\d{2}\/\d{4}$/.test(value) &&
+    format(date, "dd/MM/yyyy") !== value
+  ) {
+    return null;
+  }
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value) && iso !== value) {
+    return null;
+  }
+  return iso;
+}
 
 export function warrantyWindow(purchaseDate: string | Date): {
   starts: string;

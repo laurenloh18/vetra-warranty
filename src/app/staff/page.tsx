@@ -30,13 +30,28 @@ export default async function StaffDashboardPage() {
           </div>
         </div>
 
-        <div className="mt-8 grid gap-4 sm:grid-cols-3">
+        <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <div className="surface rounded-3xl p-5">
             <p className="text-xs font-semibold uppercase tracking-wider text-muted">
               Batch IDs
             </p>
             <p className="font-display mt-2 text-4xl">
               {stats?.paddle_count?.toLocaleString() ?? "—"}
+            </p>
+          </div>
+          <div className="surface rounded-3xl p-5">
+            <p className="text-xs font-semibold uppercase tracking-wider text-muted">
+              Registered
+            </p>
+            <p className="font-display mt-2 text-4xl">
+              {stats?.warranty_registered?.toLocaleString() ?? "—"}
+            </p>
+            <p className="mt-1 text-sm text-muted">
+              {stats?.registered_customers != null
+                ? `${stats.registered_customers.toLocaleString()} ${
+                    stats.registered_customers === 1 ? "person" : "people"
+                  }`
+                : "Warranty holders"}
             </p>
           </div>
           <div className="surface rounded-3xl p-5">

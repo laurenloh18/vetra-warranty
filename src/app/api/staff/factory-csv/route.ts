@@ -13,9 +13,23 @@ export async function GET(req: NextRequest) {
   const batchId =
     req.nextUrl.searchParams.get("batch") || FIRST_BATCH_ID;
   const rows = await factoryCsvRows(batchId);
-  const csv = ["paddle_id,nfc_url", ...rows.map((r) => `${r.id},${r.url}`)].join(
-    "\n",
-  );
+  const escape = (value: string) => {
+    if (/[",\n]/.test(value)) return `"${value.replace(/"/g, '""')}"`;
+    return value;
+  };
+  const csv = [
+    "paddle_id,product,colour,core,nfc_url",
+    ...rows.map(
+      (r) =>
+        [
+          escape(r.id),
+          escape(r.product),
+          escape(r.colour),
+          escape(r.core),
+          escape(r.url),
+        ].join(","),
+    ),
+  ].join("\n");
   return new NextResponse(csv, {
     headers: {
       "Content-Type": "text/csv; charset=utf-8",

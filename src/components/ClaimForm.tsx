@@ -1,55 +1,33 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import {
+  CustomerAuthPanel,
+  type CustomerInfo,
+} from "@/components/CustomerAuthPanel";
+import { CustomerLogoutButton } from "@/components/CustomerLogoutButton";
 
-export function ClaimForm({ paddleId }: { paddleId: string }) {
+export function ClaimForm({
+  paddleId,
+  initialCustomer = null,
+}: {
+  paddleId: string;
+  initialCustomer?: CustomerInfo | null;
+}) {
   const router = useRouter();
-  const [customerName, setCustomerName] = useState("");
-  const [customerEmail, setCustomerEmail] = useState("");
-  const [verificationCode, setVerificationCode] = useState("");
+  const [customer, setCustomer] = useState<CustomerInfo | null>(
+    initialCustomer,
+  );
   const [description, setDescription] = useState("");
   const [photo, setPhoto] = useState<File | null>(null);
   const [loading, setLoading] = useState(false);
-  const [sendingCode, setSendingCode] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [info, setInfo] = useState<string | null>(null);
   const [done, setDone] = useState(false);
 
-  async function requestCode() {
-    setError(null);
-    setInfo(null);
-    if (!customerEmail.trim()) {
-      setError("Enter the registration email first.");
-      return;
-    }
-    setSendingCode(true);
-    try {
-      const res = await fetch(`/api/warranty/${paddleId}/claims/request-code`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: customerEmail }),
-      });
-      const data = (await res.json()) as {
-        ok?: boolean;
-        error?: string;
-        message?: string;
-      };
-      if (!res.ok || data.ok === false) {
-        setError(data.error || "Could not request a code.");
-        setSendingCode(false);
-        return;
-      }
-      setInfo(
-        data.message ||
-          "If that email matches the registration, a code was emailed. Check your inbox.",
-      );
-      setSendingCode(false);
-    } catch {
-      setError("Network error. Please try again.");
-      setSendingCode(false);
-    }
-  }
+  useEffect(() => {
+    setCustomer(initialCustomer);
+  }, [initialCustomer]);
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -57,10 +35,7 @@ export function ClaimForm({ paddleId }: { paddleId: string }) {
     setLoading(true);
     try {
       const body = new FormData();
-      body.set("customerName", customerName);
-      body.set("customerEmail", customerEmail);
       body.set("description", description);
-      body.set("verificationCode", verificationCode);
       if (photo) body.set("photo", photo);
       const res = await fetch(`/api/warranty/${paddleId}/claims`, {
         method: "POST",
@@ -74,7 +49,8 @@ export function ClaimForm({ paddleId }: { paddleId: string }) {
       }
       setDone(true);
       setLoading(false);
-      router.refresh();
+      // Hard reload so the page swaps to the one-claim “already submitted” state.
+      window.location.assign(`/warranty/${paddleId}#claim`);
     } catch {
       setError("Network error. Please try again.");
       setLoading(false);
@@ -83,89 +59,59 @@ export function ClaimForm({ paddleId }: { paddleId: string }) {
 
   if (done) {
     return (
-      <div className="rounded-2xl border border-success/25 bg-success/5 px-5 py-4 text-success">
-        Claim submitted. Vetra staff will review it shortly.
+      <div className="scan-banner" role="status">
+        Your claim has already been submitted. We&apos;ll be in contact soon.
       </div>
+    );
+  }
+
+  if (!customer) {
+    return (
+      <CustomerAuthPanel
+        initialMode="signin"
+        onAuthed={(c) => {
+          setCustomer(c);
+          router.refresh();
+        }}
+      />
     );
   }
 
   return (
     <form onSubmit={onSubmit} className="space-y-5">
-      <div className="grid gap-5 md:grid-cols-2">
-        <div className="field">
-          <label htmlFor="claim-name">Your name</label>
-          <input
-            id="claim-name"
-            value={customerName}
-            onChange={(e) => setCustomerName(e.target.value)}
-            required
-            autoComplete="name"
-          />
-        </div>
-        <div className="field">
-          <label htmlFor="claim-email">Registration email</label>
-          <input
-            id="claim-email"
-            type="email"
-            value={customerEmail}
-            onChange={(e) => setCustomerEmail(e.target.value)}
-            required
-            autoComplete="email"
-          />
-        </div>
-        <div className="field md:col-span-2">
-          <label htmlFor="claim-code">Verification code from email</label>
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
-            <input
-              id="claim-code"
-              className="flex-1"
-              value={verificationCode}
-              onChange={(e) => setVerificationCode(e.target.value)}
-              required
-              inputMode="numeric"
-              autoComplete="one-time-code"
-            />
-            <button
-              type="button"
-              className="btn"
-              disabled={sendingCode}
-              onClick={requestCode}
-            >
-              {sendingCode ? "Sending…" : "Email me a code"}
-            </button>
-          </div>
-        </div>
-        <div className="field md:col-span-2">
-          <label htmlFor="claim-desc">What happened?</label>
-          <textarea
-            id="claim-desc"
-            rows={4}
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            required
-          />
-        </div>
-        <div className="field md:col-span-2">
-          <label htmlFor="claim-photo">Photo (optional, max 2MB)</label>
-          <input
-            id="claim-photo"
-            type="file"
-            accept="image/jpeg,image/png,image/webp,image/gif"
-            onChange={(e) => setPhoto(e.target.files?.[0] ?? null)}
-          />
-        </div>
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/10 bg-white/5 px-4 py-3 text-sm text-white/75">
+        <p>
+          Signed in as{" "}
+          <span className="font-semibold text-white">{customer.name}</span> ·{" "}
+          {customer.email}
+        </p>
+        <CustomerLogoutButton />
       </div>
-      {info ? (
-        <div className="rounded-2xl border border-ink/10 bg-ink/5 px-4 py-3 text-sm">
-          {info}
-        </div>
-      ) : null}
+      <div className="field">
+        <label htmlFor="claim-desc">What happened?</label>
+        <textarea
+          id="claim-desc"
+          rows={4}
+          value={description}
+          onChange={(e) => setDescription(e.target.value)}
+          required
+        />
+      </div>
+      <div className="field">
+        <label htmlFor="claim-photo">Photo (optional, max 2MB)</label>
+        <input
+          id="claim-photo"
+          type="file"
+          accept="image/jpeg,image/png,image/webp,image/gif"
+          onChange={(e) => setPhoto(e.target.files?.[0] ?? null)}
+        />
+      </div>
       {error ? (
-        <div className="rounded-2xl border border-danger/30 bg-danger/5 px-4 py-3 text-sm text-danger">
+        <div className="rounded-2xl border border-danger/30 bg-danger/10 px-4 py-3 text-sm text-danger">
           {error}
         </div>
       ) : null}
-      <button className="btn" type="submit" disabled={loading}>
+      <button className="btn btn-solar" type="submit" disabled={loading}>
         {loading ? "Submitting…" : "Submit claim"}
       </button>
     </form>

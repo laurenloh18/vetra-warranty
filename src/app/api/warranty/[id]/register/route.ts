@@ -1,19 +1,18 @@
 import { NextRequest } from "next/server";
-import { isEmailConfigured, publicJson } from "@/lib/mail";
-import { issueOwnershipCode } from "@/lib/ownership";
-import {
-  abortPendingRegistration,
-  registerPaddle,
-} from "@/lib/paddles";
+import { getCustomerSession } from "@/lib/customer-auth";
+import { publicJson } from "@/lib/mail";
+import { registerPaddle } from "@/lib/paddles";
 import {
   checkRateLimit,
   clientIp,
   normalizePaddleKey,
 } from "@/lib/rate-limit";
+import { normalizeCountryCode } from "@/lib/types";
 import {
   looksLikeAllowedImage,
   normalizeImageMime,
 } from "@/lib/uploads";
+import { parsePurchaseDateInput } from "@/lib/warranty";
 
 export const dynamic = "force-dynamic";
 
@@ -58,36 +57,63 @@ export async function POST(
   }
 
   try {
-    if (!isEmailConfigured()) {
+    const session = await getCustomerSession();
+    if (!session) {
       return publicJson(
         {
           ok: false,
-          error:
-            "Email delivery is not configured (RESEND_API_KEY / EMAIL_FROM). Registration cannot complete until Vetra staff finishes email setup.",
+          error: "Sign in to your Vetra account before registering warranty.",
         },
-        { status: 503 },
+        { status: 401 },
       );
     }
 
     const form = await req.formData();
-    const country = String(form.get("country") || "");
+    const country = normalizeCountryCode(String(form.get("country") || ""));
     const retailerId = Number(form.get("retailerId"));
-    const purchaseDate = String(form.get("purchaseDate") || "");
-    const customerName = String(form.get("customerName") || "");
-    const customerEmail = String(form.get("customerEmail") || "");
+    const purchaseDateRaw = String(form.get("purchaseDate") || "");
+    const purchaseDate = parsePurchaseDateInput(purchaseDateRaw);
     const customerPhone = String(form.get("customerPhone") || "");
     const receipt = form.get("receipt");
+
+    // Name/email always come from the authenticated account
+    const customerName = session.name;
+    const customerEmail = session.email;
 
     if (
       !country ||
       !retailerId ||
-      !purchaseDate ||
-      !customerName ||
-      !customerEmail ||
+      !purchaseDateRaw ||
       !(receipt instanceof File)
     ) {
       return publicJson(
-        { ok: false, error: "Missing required fields." },
+        {
+          ok: false,
+          error: country
+            ? "Missing required fields."
+            : "Choose a valid purchase country / region.",
+        },
+        { status: 400 },
+      );
+    }
+
+    if (country !== "MY") {
+      return publicJson(
+        {
+          ok: false,
+          error:
+            "This page only registers Malaysia purchases. Choose another region above.",
+        },
+        { status: 400 },
+      );
+    }
+
+    if (!purchaseDate) {
+      return publicJson(
+        {
+          ok: false,
+          error: "Purchase date must be a valid date as dd/mm/yyyy.",
+        },
         { status: 400 },
       );
     }
@@ -113,7 +139,10 @@ export async function POST(
     const buf = Buffer.from(await receipt.arrayBuffer());
     if (!looksLikeAllowedImage(buf, mime)) {
       return publicJson(
-        { ok: false, error: "Receipt file does not match an allowed image type." },
+        {
+          ok: false,
+          error: "Receipt file does not match an allowed image type.",
+        },
         { status: 400 },
       );
     }
@@ -126,6 +155,7 @@ export async function POST(
       customerName,
       customerEmail,
       customerPhone,
+      customerUserId: session.id,
       receiptFilename: receipt.name || "receipt",
       receiptMime: mime,
       receiptData: buf,
@@ -137,31 +167,11 @@ export async function POST(
       });
     }
 
-    const verify = await issueOwnershipCode({
-      paddleId: id,
-      email: result.registration.customer_email,
-      purpose: "email_verify",
-      registeredEmail: result.registration.customer_email,
-    });
-
-    if (!verify.ok) {
-      await abortPendingRegistration(id);
-      return publicJson(
-        {
-          ok: false,
-          error:
-            verify.error ||
-            "Could not send verification email. Registration was not completed.",
-        },
-        { status: verify.emailDown ? 503 : 400 },
-      );
-    }
-
     return publicJson({
       ok: true,
       flags: result.flags,
-      pendingVerification: true,
-      message: "Check your email for a verification code to activate warranty.",
+      activated: true,
+      message: "You're all set! Your warranty is now registered.",
     });
   } catch (error) {
     console.error("register error", error);
