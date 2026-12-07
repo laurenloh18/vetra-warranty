@@ -93,13 +93,17 @@ export async function loginStaff(
   const normalized = email.toLowerCase().trim();
   const ip = req ? clientIp(req) : "unknown";
 
-  const ipLimit = checkRateLimit({
-    key: `staff-login:ip:${ip}`,
-    limit: 30,
-    windowMs: 60 * 60 * 1000,
-  });
-  if (!ipLimit.ok) {
-    return { ok: false, error: "Too many login attempts. Try again later." };
+  // When the platform cannot provide a client IP, skip the shared IP bucket so
+  // one anonymous visitor cannot lock every staff login attempt.
+  if (ip !== "unknown") {
+    const ipLimit = checkRateLimit({
+      key: `staff-login:ip:${ip}`,
+      limit: 30,
+      windowMs: 60 * 60 * 1000,
+    });
+    if (!ipLimit.ok) {
+      return { ok: false, error: "Too many login attempts. Try again later." };
+    }
   }
   const emailLimit = checkRateLimit({
     key: `staff-login:email:${normalized}`,

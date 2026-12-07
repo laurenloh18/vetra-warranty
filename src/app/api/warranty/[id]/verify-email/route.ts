@@ -1,15 +1,19 @@
-import { NextResponse } from "next/server";
+import { NextRequest } from "next/server";
+import { publicJson } from "@/lib/mail";
 
 export const dynamic = "force-dynamic";
 
-/** Email OTP verification removed — warranty uses Vetra customer password accounts. */
-export async function POST() {
-  return NextResponse.json(
+/**
+ * Legacy paddle OTP verify endpoint.
+ * Customer accounts now verify via /api/customer/verify-email after password signup.
+ */
+export async function POST(_req: NextRequest) {
+  return publicJson(
     {
       ok: false,
       error:
-        "Email verification codes are no longer used. Sign in with your Vetra account to manage warranty.",
+        "Use your Vetra account email verification code (sent after sign-up or sign-in) instead of paddle email codes.",
     },
-    { status: 410 },
+    { status: 400 },
   );
 }

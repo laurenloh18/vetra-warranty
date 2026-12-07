@@ -1,15 +1,19 @@
-import { NextResponse } from "next/server";
+import { NextRequest } from "next/server";
+import { publicJson } from "@/lib/mail";
 
 export const dynamic = "force-dynamic";
 
-/** OTP claim codes removed — customers prove ownership via Vetra account login. */
-export async function POST() {
-  return NextResponse.json(
+/**
+ * Legacy claim OTP endpoint.
+ * Claims require a verified Vetra customer account session.
+ */
+export async function POST(_req: NextRequest) {
+  return publicJson(
     {
       ok: false,
       error:
-        "Email codes are no longer used. Sign in to your Vetra account to submit a claim.",
+        "Sign in with your verified Vetra account to submit a claim. Email claim codes are no longer used.",
     },
-    { status: 410 },
+    { status: 400 },
   );
 }

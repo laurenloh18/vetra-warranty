@@ -5,7 +5,7 @@ import { ClaimForm } from "@/components/ClaimForm";
 import { CustomerShell } from "@/components/CustomerShell";
 import { PendingActivatePanel } from "@/components/PendingActivatePanel";
 import { UnregisteredRegisterFlow } from "@/components/UnregisteredRegisterFlow";
-import { getCustomerSession } from "@/lib/customer-auth";
+import { getVerifiedCustomerSession } from "@/lib/customer-auth";
 import {
   activatePendingForCustomer,
   getClaimForPaddle,
@@ -35,7 +35,7 @@ export default async function WarrantyPaddlePage({
   const paddle = await getPaddle(id);
   if (!paddle) notFound();
 
-  const customer = await getCustomerSession();
+  const customer = await getVerifiedCustomerSession();
   const isReplacement = Boolean(paddle.replaces_paddle_id);
   const originalPaddle = isReplacement
     ? await getPaddle(paddle.replaces_paddle_id!)
@@ -250,8 +250,8 @@ export default async function WarrantyPaddlePage({
                 Finish activation
               </h2>
               <p className="scan-panel__lede">
-                Sign in with the Vetra account email used at registration to
-                activate warranty. Email one-time codes are no longer used.
+                Sign in with the verified Vetra account email used at
+                registration to activate warranty.
               </p>
             </div>
             <PendingActivatePanel initialCustomer={customerInfo} />
@@ -307,8 +307,9 @@ export default async function WarrantyPaddlePage({
                 </div>
               </dl>
               {!isReplacement && livePaddle.status === "flagged" ? (
-                <p className="mt-4 text-sm text-warn">
-                  Flagged for Vetra staff review.
+                <p className="mt-4 text-sm text-white/55">
+                  Vetra may contact you if anything else is needed for this
+                  registration.
                 </p>
               ) : null}
             </section>

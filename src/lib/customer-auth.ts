@@ -1,7 +1,14 @@
 import { cookies } from "next/headers";
-import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import {
+  createHash,
+  createHmac,
+  randomBytes,
+  randomInt,
+  timingSafeEqual,
+} from "node:crypto";
 import { hashPassword, verifyPasswordOrDummy } from "./auth-hash";
 import { validateCustomerPassword } from "./customer-password";
+import { isEmailConfigured, sendPlainEmail } from "./mail";
 import { checkRateLimit, clientIp } from "./rate-limit";
 import { sql, sqlOne } from "./db";
 
@@ -14,16 +21,24 @@ export {
 /** v2 bumps invalidate older Try Live / preview sessions without wiping data. */
 const COOKIE = "vetra_customer_session_v2";
 const SESSION_DAYS = 30;
+const CODE_TTL_MS = 15 * 60 * 1000;
 
 type GlobalAuth = {
   __vetraEphemeralCustomerSecret?: string;
 };
 
-type CustomerSession = {
+export type CustomerSession = {
   id: number;
   email: string;
   name: string;
   exp: number;
+};
+
+export type CustomerPublic = {
+  id: number;
+  email: string;
+  name: string;
+  emailVerified: boolean;
 };
 
 type LockState = { fails: number; lockedUntil: number };
@@ -91,6 +106,10 @@ function verify(token: string): CustomerSession | null {
   }
 }
 
+function hashCode(code: string): string {
+  return createHash("sha256").update(code).digest("hex");
+}
+
 async function setSessionCookie(session: CustomerSession): Promise<void> {
   const token = sign(session);
   const jar = await cookies();
@@ -103,13 +122,199 @@ async function setSessionCookie(session: CustomerSession): Promise<void> {
   });
 }
 
+async function clearSessionCookie(): Promise<void> {
+  const jar = await cookies();
+  jar.delete(COOKIE);
+  jar.delete("vetra_customer_session");
+}
+
+function toPublic(row: {
+  id: number;
+  email: string;
+  name: string;
+  email_verified_at: string | Date | null;
+}): CustomerPublic {
+  return {
+    id: row.id,
+    email: row.email,
+    name: row.name,
+    emailVerified: Boolean(row.email_verified_at),
+  };
+}
+
+/**
+ * Send a one-time email verification code.
+ * Plaintext is emailed only — never returned to the caller or HTTP body.
+ * Local/dev without Resend auto-verifies so Try Live still works.
+ */
+export async function issueCustomerEmailCode(opts: {
+  customerUserId: number;
+  email: string;
+  req?: { headers: Headers };
+}): Promise<
+  | { ok: true; autoVerified?: boolean }
+  | { ok: false; error: string; emailDown?: boolean }
+> {
+  const email = opts.email.trim().toLowerCase();
+  const ip = opts.req ? clientIp(opts.req) : "unknown";
+  const limit = checkRateLimit({
+    key: `customer-verify-send:ip:${ip}`,
+    limit: 12,
+    windowMs: 60 * 60 * 1000,
+  });
+  if (!limit.ok) {
+    return { ok: false, error: "Too many verification emails. Try again later." };
+  }
+  const emailLimit = checkRateLimit({
+    key: `customer-verify-send:email:${email}`,
+    limit: 8,
+    windowMs: 60 * 60 * 1000,
+  });
+  if (!emailLimit.ok) {
+    return { ok: false, error: "Too many verification emails. Try again later." };
+  }
+
+  // Local demo without Resend: mark verified immediately (never in hosted).
+  if (!isEmailConfigured() && !isHostedRuntime()) {
+    await sql(
+      `update customer_users
+       set email_verified_at = coalesce(email_verified_at, now())
+       where id = $1`,
+      [opts.customerUserId],
+    );
+    return { ok: true, autoVerified: true };
+  }
+
+  if (!isEmailConfigured()) {
+    return {
+      ok: false,
+      emailDown: true,
+      error:
+        "Email delivery is not configured. Verification codes cannot be sent.",
+    };
+  }
+
+  const code = String(randomInt(100000, 1000000));
+  const mailed = await sendPlainEmail({
+    to: email,
+    subject: "Verify your Vetra account email",
+    text: `Your Vetra email verification code is ${code}. It expires in 15 minutes.`,
+  });
+  if (!mailed.sent) {
+    return {
+      ok: false,
+      emailDown: true,
+      error:
+        "Could not send the verification email. Try again later or contact Vetra staff.",
+    };
+  }
+
+  const expires = new Date(Date.now() + CODE_TTL_MS);
+  await sql(
+    `insert into customer_email_codes (customer_user_id, code_hash, expires_at)
+     values ($1, $2, $3)`,
+    [opts.customerUserId, hashCode(code), expires.toISOString()],
+  );
+  return { ok: true };
+}
+
+export async function verifyCustomerEmailCode(opts: {
+  email: string;
+  code: string;
+  req?: { headers: Headers };
+}): Promise<
+  | { ok: true; customer: CustomerPublic }
+  | { ok: false; error: string }
+> {
+  const email = opts.email.trim().toLowerCase();
+  const ip = opts.req ? clientIp(opts.req) : "unknown";
+  const limit = checkRateLimit({
+    key: `customer-verify-check:ip:${ip}`,
+    limit: 40,
+    windowMs: 60 * 60 * 1000,
+  });
+  if (!limit.ok) {
+    return { ok: false, error: "Too many verification attempts. Try again later." };
+  }
+
+  const user = await sqlOne<{
+    id: number;
+    email: string;
+    name: string;
+    email_verified_at: string | Date | null;
+  }>(
+    `select id, email, name, email_verified_at
+     from customer_users where email = $1`,
+    [email],
+  );
+  if (!user) {
+    return { ok: false, error: "Invalid verification code." };
+  }
+
+  if (user.email_verified_at) {
+    await setSessionCookie({
+      id: user.id,
+      email: user.email,
+      name: user.name,
+      exp: Date.now() + SESSION_DAYS * 24 * 60 * 60 * 1000,
+    });
+    return { ok: true, customer: toPublic(user) };
+  }
+
+  const codeHash = hashCode(opts.code.trim());
+  const row = await sqlOne<{ id: number }>(
+    `select id from customer_email_codes
+     where customer_user_id = $1
+       and code_hash = $2
+       and consumed_at is null
+       and expires_at > now()
+     order by created_at desc
+     limit 1`,
+    [user.id, codeHash],
+  );
+  if (!row) {
+    return { ok: false, error: "Invalid or expired verification code." };
+  }
+
+  await sql(`update customer_email_codes set consumed_at = now() where id = $1`, [
+    row.id,
+  ]);
+  await sql(
+    `update customer_users set email_verified_at = now() where id = $1`,
+    [user.id],
+  );
+
+  await setSessionCookie({
+    id: user.id,
+    email: user.email,
+    name: user.name,
+    exp: Date.now() + SESSION_DAYS * 24 * 60 * 60 * 1000,
+  });
+
+  return {
+    ok: true,
+    customer: {
+      id: user.id,
+      email: user.email,
+      name: user.name,
+      emailVerified: true,
+    },
+  };
+}
+
 export async function signupCustomer(input: {
   email: string;
   password: string;
   name: string;
   req?: { headers: Headers };
 }): Promise<
-  | { ok: true; customer: { id: number; email: string; name: string } }
+  | {
+      ok: true;
+      needsVerification: true;
+      email: string;
+      customer?: CustomerPublic;
+    }
+  | { ok: true; needsVerification: false; customer: CustomerPublic }
   | { ok: false; error: string }
 > {
   const email = input.email.trim().toLowerCase();
@@ -135,7 +340,6 @@ export async function signupCustomer(input: {
     windowMs: 60 * 60 * 1000,
   });
   if (!emailLimit.ok) {
-    // Avoid confirming whether the email exists.
     return { ok: false, error: "Could not create account." };
   }
 
@@ -146,16 +350,20 @@ export async function signupCustomer(input: {
   if (existing) {
     return {
       ok: false,
-      // Generic response to avoid email enumeration.
       error: "Could not create account.",
     };
   }
 
   const passwordHash = await hashPassword(input.password);
-  const rows = await sql<{ id: number; email: string; name: string }>(
+  const rows = await sql<{
+    id: number;
+    email: string;
+    name: string;
+    email_verified_at: string | Date | null;
+  }>(
     `insert into customer_users (email, password_hash, name)
      values ($1, $2, $3)
-     returning id, email, name`,
+     returning id, email, name, email_verified_at`,
     [email, passwordHash, name],
   );
   const customer = rows[0];
@@ -163,14 +371,41 @@ export async function signupCustomer(input: {
     return { ok: false, error: "Could not create account." };
   }
 
-  await setSessionCookie({
-    id: customer.id,
+  const issued = await issueCustomerEmailCode({
+    customerUserId: customer.id,
     email: customer.email,
-    name: customer.name,
-    exp: Date.now() + SESSION_DAYS * 24 * 60 * 60 * 1000,
+    req: input.req,
   });
+  if (!issued.ok) {
+    await sql(`delete from customer_users where id = $1`, [customer.id]);
+    return { ok: false, error: issued.error };
+  }
 
-  return { ok: true, customer };
+  if (issued.autoVerified) {
+    await setSessionCookie({
+      id: customer.id,
+      email: customer.email,
+      name: customer.name,
+      exp: Date.now() + SESSION_DAYS * 24 * 60 * 60 * 1000,
+    });
+    return {
+      ok: true,
+      needsVerification: false,
+      customer: {
+        id: customer.id,
+        email: customer.email,
+        name: customer.name,
+        emailVerified: true,
+      },
+    };
+  }
+
+  // Do not set a session until the email code is confirmed.
+  return {
+    ok: true,
+    needsVerification: true,
+    email: customer.email,
+  };
 }
 
 export async function loginCustomer(
@@ -178,7 +413,8 @@ export async function loginCustomer(
   password: string,
   req?: { headers: Headers },
 ): Promise<
-  | { ok: true; customer: { id: number; email: string; name: string } }
+  | { ok: true; needsVerification: false; customer: CustomerPublic }
+  | { ok: true; needsVerification: true; email: string }
   | { ok: false; error: string }
 > {
   const normalized = email.toLowerCase().trim();
@@ -214,9 +450,12 @@ export async function loginCustomer(
     email: string;
     name: string;
     password_hash: string;
-  }>("select id, email, name, password_hash from customer_users where email = $1", [
-    normalized,
-  ]);
+    email_verified_at: string | Date | null;
+  }>(
+    `select id, email, name, password_hash, email_verified_at
+     from customer_users where email = $1`,
+    [normalized],
+  );
 
   const valid = await verifyPasswordOrDummy(password, user?.password_hash);
   if (!user || !valid) {
@@ -230,6 +469,37 @@ export async function loginCustomer(
   }
 
   loginLocks.delete(normalized);
+
+  if (!user.email_verified_at) {
+    const issued = await issueCustomerEmailCode({
+      customerUserId: user.id,
+      email: user.email,
+      req,
+    });
+    if (!issued.ok) {
+      return { ok: false, error: issued.error };
+    }
+    if (issued.autoVerified) {
+      await setSessionCookie({
+        id: user.id,
+        email: user.email,
+        name: user.name,
+        exp: Date.now() + SESSION_DAYS * 24 * 60 * 60 * 1000,
+      });
+      return {
+        ok: true,
+        needsVerification: false,
+        customer: {
+          id: user.id,
+          email: user.email,
+          name: user.name,
+          emailVerified: true,
+        },
+      };
+    }
+    return { ok: true, needsVerification: true, email: user.email };
+  }
+
   await setSessionCookie({
     id: user.id,
     email: user.email,
@@ -238,15 +508,13 @@ export async function loginCustomer(
   });
   return {
     ok: true,
-    customer: { id: user.id, email: user.email, name: user.name },
+    needsVerification: false,
+    customer: toPublic(user),
   };
 }
 
 export async function logoutCustomer(): Promise<void> {
-  const jar = await cookies();
-  jar.delete(COOKIE);
-  // Clear pre-v2 preview cookies so Try Live sessions drop cleanly.
-  jar.delete("vetra_customer_session");
+  await clearSessionCookie();
 }
 
 export async function getCustomerSession(): Promise<CustomerSession | null> {
@@ -254,4 +522,55 @@ export async function getCustomerSession(): Promise<CustomerSession | null> {
   const token = jar.get(COOKIE)?.value;
   if (!token) return null;
   return verify(token);
+}
+
+/**
+ * Session that is allowed to register paddles or file claims.
+ * Re-checks email_verified_at in the database (cookie alone is not enough).
+ */
+export async function getVerifiedCustomerSession(): Promise<CustomerSession | null> {
+  const session = await getCustomerSession();
+  if (!session) return null;
+  const user = await sqlOne<{
+    id: number;
+    email: string;
+    name: string;
+    email_verified_at: string | Date | null;
+  }>(
+    `select id, email, name, email_verified_at from customer_users where id = $1`,
+    [session.id],
+  );
+  if (!user?.email_verified_at) {
+    await clearSessionCookie();
+    return null;
+  }
+  if (user.email.trim().toLowerCase() !== session.email.trim().toLowerCase()) {
+    await clearSessionCookie();
+    return null;
+  }
+  return {
+    id: user.id,
+    email: user.email,
+    name: user.name,
+    exp: session.exp,
+  };
+}
+
+export async function getCustomerPublicFromSession(): Promise<CustomerPublic | null> {
+  const session = await getCustomerSession();
+  if (!session) return null;
+  const user = await sqlOne<{
+    id: number;
+    email: string;
+    name: string;
+    email_verified_at: string | Date | null;
+  }>(
+    `select id, email, name, email_verified_at from customer_users where id = $1`,
+    [session.id],
+  );
+  if (!user) {
+    await clearSessionCookie();
+    return null;
+  }
+  return toPublic(user);
 }

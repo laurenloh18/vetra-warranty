@@ -26,7 +26,19 @@ export async function POST(req: NextRequest) {
     if (!result.ok) {
       return publicJson(result, { status: 400 });
     }
-    return publicJson({ ok: true, customer: result.customer });
+    if (result.needsVerification) {
+      return publicJson({
+        ok: true,
+        needsVerification: true,
+        email: result.email,
+        message: "Check your email for a verification code to finish sign-up.",
+      });
+    }
+    return publicJson({
+      ok: true,
+      needsVerification: false,
+      customer: result.customer,
+    });
   } catch (error) {
     console.error("customer signup error", error);
     return publicJson(
