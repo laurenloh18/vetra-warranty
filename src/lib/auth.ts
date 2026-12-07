@@ -91,11 +91,18 @@ export async function loginStaff(
   req?: { headers: Headers },
 ): Promise<{ ok: true; name: string } | { ok: false; error: string }> {
   const normalized = email.toLowerCase().trim();
-  const ip = req ? clientIp(req) : "unknown";
-
-  // When the platform cannot provide a client IP, skip the shared IP bucket so
-  // one anonymous visitor cannot lock every staff login attempt.
-  if (ip !== "unknown") {
+  // Prefer email buckets. Skip IP limits when no trustworthy IP is available
+  // (avoids a shared "unknown" bucket that one visitor can exhaust for everyone).
+  const emailLimit = checkRateLimit({
+    key: `staff-login:email:${normalized}`,
+    limit: 10,
+    windowMs: 60 * 60 * 1000,
+  });
+  if (!emailLimit.ok) {
+    return { ok: false, error: "Too many login attempts. Try again later." };
+  }
+  const ip = req ? clientIp(req) : null;
+  if (ip) {
     const ipLimit = checkRateLimit({
       key: `staff-login:ip:${ip}`,
       limit: 30,
@@ -104,14 +111,6 @@ export async function loginStaff(
     if (!ipLimit.ok) {
       return { ok: false, error: "Too many login attempts. Try again later." };
     }
-  }
-  const emailLimit = checkRateLimit({
-    key: `staff-login:email:${normalized}`,
-    limit: 10,
-    windowMs: 60 * 60 * 1000,
-  });
-  if (!emailLimit.ok) {
-    return { ok: false, error: "Too many login attempts. Try again later." };
   }
 
   const lock = loginLocks.get(lockKey(normalized));

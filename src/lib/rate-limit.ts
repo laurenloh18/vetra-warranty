@@ -32,16 +32,13 @@ export function normalizePaddleKey(id: string): string {
 }
 
 /**
- * Trusted client IP only. Ignore spoofable forwarding headers
- * (X-Forwarded-For, X-Real-IP, X-Client-IP, Vercel-Forwarded-For, etc.).
- * Cloudflare sets CF-Connecting-IP at the edge (clients cannot forge it when
- * traffic terminates on CF). Cursor may set x-cursor-client-ip similarly.
- * Otherwise bucket as "unknown" (shared, still rate-limited).
+ * Client IP for rate limiting.
+ *
+ * Do not trust CF-Connecting-IP, X-Cursor-Client-IP, X-Forwarded-For, or
+ * similar headers here — on a public app they are attacker-controlled and
+ * enable bucket rotation. Prefer subject keys (email, paddle id). Returns
+ * null when no trustworthy IP is available so callers skip shared IP buckets.
  */
-export function clientIp(req: { headers: Headers }): string {
-  const trusted =
-    req.headers.get("cf-connecting-ip")?.trim() ||
-    req.headers.get("x-cursor-client-ip")?.trim();
-  if (trusted) return `plat:${trusted}`;
-  return "unknown";
+export function clientIp(_req: { headers: Headers }): string | null {
+  return null;
 }
