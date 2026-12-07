@@ -205,6 +205,27 @@ export async function ensureSeeded(): Promise<void> {
   }
 
   await ensureNebulaProductBackfill(query);
+
+  // Seed demo ownership pre-authorizations so customers can register the
+  // Project Nebula sample paddles without opening registration to anyone
+  // who knows a paddle ID.
+  const demoOwnerEmail = "demo.owner@vetra.test";
+  const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
+  for (const paddleId of [DEMO_GREY_PADDLE_ID, DEMO_BLUE_PADDLE_ID]) {
+    await query(
+      `delete from ownership_codes
+       where paddle_id = $1
+         and purpose = 'email_verify'
+         and email = $2`,
+      [paddleId, demoOwnerEmail],
+    );
+    await query(
+      `insert into ownership_codes (paddle_id, purpose, code_hash, email, expires_at)
+       values ($1, 'email_verify', 'seeded_demo', $2, $3)`,
+      [paddleId, demoOwnerEmail, expiresAt.toISOString()],
+    );
+  }
+
   await ensureExpiredWarrantyDemo(query);
   await ensureReplacementWarrantyDemo(query);
 }

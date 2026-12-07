@@ -180,6 +180,60 @@ export async function registerPaddle(
     };
   }
 
+  // Ownership gate: only allow registration when the paddle has been
+  // pre-authorized for the signed-in customer email.
+  // This prevents arbitrary users from registering any unregistered paddle
+  // just by knowing / scanning its ID.
+  const normalizedCustomerEmail = input.customerEmail.trim().toLowerCase();
+  const ownership = await sqlOne<{ id: number }>(
+    `select id from ownership_codes
+     where paddle_id = $1
+       and purpose = 'email_verify'
+       and email = $2
+       and consumed_at is null
+       and expires_at > now()
+     order by created_at desc
+     limit 1`,
+    [paddleId, normalizedCustomerEmail],
+  );
+
+  if (!ownership) {
+    await sql(
+      `insert into registration_attempts
+       (paddle_id, country, retailer_name, purchase_date, customer_email, reason)
+       values ($1, $2, $3, $4, $5, $6)`,
+      [
+        paddleId,
+        input.country,
+        retailer.name,
+        input.purchaseDate,
+        input.customerEmail,
+        "missing_ownership_verification",
+      ],
+    );
+    await sql(
+      `insert into paddle_events (paddle_id, event_type, detail)
+       values ($1, $2, $3)`,
+      [
+        paddleId,
+        "registration_blocked",
+        "Registration blocked — ownership verification missing",
+      ],
+    );
+    if (paddle.status === "unregistered" || paddle.status === "pending") {
+      await sql(`update paddles set status = 'flagged' where id = $1`, [
+        paddleId,
+      ]);
+    }
+    return {
+      ok: false,
+      error:
+        "Registration is blocked. If this paddle is yours, contact Vetra support.",
+      blocked: true,
+      flags,
+    };
+  }
+
   const window = warrantyWindow(input.purchaseDate);
   const softFlags = flags.filter(
     (f) =>
@@ -203,7 +257,7 @@ export async function registerPaddle(
       input.retailerId,
       input.purchaseDate,
       input.customerName.trim(),
-      input.customerEmail.trim().toLowerCase(),
+      normalizedCustomerEmail,
       input.customerPhone?.trim() || null,
       input.customerUserId,
       input.receiptFilename,
@@ -213,6 +267,18 @@ export async function registerPaddle(
       window.ends,
       softFlags,
     ],
+  );
+
+  // Consume the pre-authorization so the same paddle/email pair can't register
+  // again.
+  await sql(
+    `update ownership_codes
+     set consumed_at = now()
+     where paddle_id = $1
+       and purpose = 'email_verify'
+       and email = $2
+       and consumed_at is null`,
+    [paddleId, normalizedCustomerEmail],
   );
 
   await sql(`update paddles set status = $1 where id = $2`, [

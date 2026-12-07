@@ -129,6 +129,15 @@ export async function signupCustomer(input: {
   if (!ipLimit.ok) {
     return { ok: false, error: "Too many sign-up attempts. Try again later." };
   }
+  const emailLimit = checkRateLimit({
+    key: `customer-signup:email:${email}`,
+    limit: 6,
+    windowMs: 60 * 60 * 1000,
+  });
+  if (!emailLimit.ok) {
+    // Avoid confirming whether the email exists.
+    return { ok: false, error: "Could not create account." };
+  }
 
   const existing = await sqlOne<{ id: number }>(
     "select id from customer_users where email = $1",
@@ -137,7 +146,8 @@ export async function signupCustomer(input: {
   if (existing) {
     return {
       ok: false,
-      error: "An account with that email already exists. Sign in instead.",
+      // Generic response to avoid email enumeration.
+      error: "Could not create account.",
     };
   }
 
