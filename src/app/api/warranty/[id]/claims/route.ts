@@ -22,22 +22,6 @@ export async function POST(
 ) {
   const { id: rawId } = await ctx.params;
   const paddleId = normalizePaddleKey(rawId);
-  const ip = clientIp(req);
-
-  const ipLimit = checkRateLimit({
-    key: `claim:ip:${ip}`,
-    limit: 20,
-    windowMs: WINDOW_MS,
-  });
-  if (!ipLimit.ok) {
-    return NextResponse.json(
-      { ok: false, error: "Too many claim attempts. Try again later." },
-      {
-        status: 429,
-        headers: { "Retry-After": String(ipLimit.retryAfterSec) },
-      },
-    );
-  }
   const paddleLimit = checkRateLimit({
     key: `claim:paddle:${paddleId}`,
     limit: 8,
@@ -51,6 +35,23 @@ export async function POST(
         headers: { "Retry-After": String(paddleLimit.retryAfterSec) },
       },
     );
+  }
+  const ip = clientIp(req);
+  if (ip) {
+    const ipLimit = checkRateLimit({
+      key: `claim:ip:${ip}`,
+      limit: 20,
+      windowMs: WINDOW_MS,
+    });
+    if (!ipLimit.ok) {
+      return NextResponse.json(
+        { ok: false, error: "Too many claim attempts. Try again later." },
+        {
+          status: 429,
+          headers: { "Retry-After": String(ipLimit.retryAfterSec) },
+        },
+      );
+    }
   }
 
   try {

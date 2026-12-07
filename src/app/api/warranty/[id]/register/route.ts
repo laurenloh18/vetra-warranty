@@ -25,22 +25,6 @@ export async function POST(
 ) {
   const { id: rawId } = await ctx.params;
   const id = normalizePaddleKey(rawId);
-  const ip = clientIp(req);
-
-  const ipLimit = checkRateLimit({
-    key: `register:ip:${ip}`,
-    limit: 10,
-    windowMs: WINDOW_MS,
-  });
-  if (!ipLimit.ok) {
-    return publicJson(
-      { ok: false, error: "Too many registration attempts. Try again later." },
-      {
-        status: 429,
-        headers: { "Retry-After": String(ipLimit.retryAfterSec) },
-      },
-    );
-  }
   const paddleLimit = checkRateLimit({
     key: `register:paddle:${id}`,
     limit: 5,
@@ -54,6 +38,26 @@ export async function POST(
         headers: { "Retry-After": String(paddleLimit.retryAfterSec) },
       },
     );
+  }
+  const ip = clientIp(req);
+  if (ip) {
+    const ipLimit = checkRateLimit({
+      key: `register:ip:${ip}`,
+      limit: 10,
+      windowMs: WINDOW_MS,
+    });
+    if (!ipLimit.ok) {
+      return publicJson(
+        {
+          ok: false,
+          error: "Too many registration attempts. Try again later.",
+        },
+        {
+          status: 429,
+          headers: { "Retry-After": String(ipLimit.retryAfterSec) },
+        },
+      );
+    }
   }
 
   try {

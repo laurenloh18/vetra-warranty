@@ -156,15 +156,6 @@ export async function issueCustomerEmailCode(opts: {
   | { ok: false; error: string; emailDown?: boolean }
 > {
   const email = opts.email.trim().toLowerCase();
-  const ip = opts.req ? clientIp(opts.req) : "unknown";
-  const limit = checkRateLimit({
-    key: `customer-verify-send:ip:${ip}`,
-    limit: 12,
-    windowMs: 60 * 60 * 1000,
-  });
-  if (!limit.ok) {
-    return { ok: false, error: "Too many verification emails. Try again later." };
-  }
   const emailLimit = checkRateLimit({
     key: `customer-verify-send:email:${email}`,
     limit: 8,
@@ -172,6 +163,20 @@ export async function issueCustomerEmailCode(opts: {
   });
   if (!emailLimit.ok) {
     return { ok: false, error: "Too many verification emails. Try again later." };
+  }
+  const ip = opts.req ? clientIp(opts.req) : null;
+  if (ip) {
+    const limit = checkRateLimit({
+      key: `customer-verify-send:ip:${ip}`,
+      limit: 12,
+      windowMs: 60 * 60 * 1000,
+    });
+    if (!limit.ok) {
+      return {
+        ok: false,
+        error: "Too many verification emails. Try again later.",
+      };
+    }
   }
 
   // Local demo without Resend: mark verified immediately (never in hosted).
@@ -227,14 +232,28 @@ export async function verifyCustomerEmailCode(opts: {
   | { ok: false; error: string }
 > {
   const email = opts.email.trim().toLowerCase();
-  const ip = opts.req ? clientIp(opts.req) : "unknown";
-  const limit = checkRateLimit({
-    key: `customer-verify-check:ip:${ip}`,
-    limit: 40,
+  // Always rate-limit by email (subject), never a shared IP/"unknown" bucket.
+  const emailLimit = checkRateLimit({
+    key: `customer-verify-check:email:${email || "empty"}`,
+    limit: 10,
     windowMs: 60 * 60 * 1000,
   });
-  if (!limit.ok) {
+  if (!emailLimit.ok) {
     return { ok: false, error: "Too many verification attempts. Try again later." };
+  }
+  const ip = opts.req ? clientIp(opts.req) : null;
+  if (ip) {
+    const ipLimit = checkRateLimit({
+      key: `customer-verify-check:ip:${ip}`,
+      limit: 40,
+      windowMs: 60 * 60 * 1000,
+    });
+    if (!ipLimit.ok) {
+      return {
+        ok: false,
+        error: "Too many verification attempts. Try again later.",
+      };
+    }
   }
 
   const user = await sqlOne<{
@@ -251,16 +270,6 @@ export async function verifyCustomerEmailCode(opts: {
     return { ok: false, error: "Invalid verification code." };
   }
 
-  if (user.email_verified_at) {
-    await setSessionCookie({
-      id: user.id,
-      email: user.email,
-      name: user.name,
-      exp: Date.now() + SESSION_DAYS * 24 * 60 * 60 * 1000,
-    });
-    return { ok: true, customer: toPublic(user) };
-  }
-
   const codeHash = hashCode(opts.code.trim());
   const row = await sqlOne<{ id: number }>(
     `select id from customer_email_codes
@@ -272,6 +281,8 @@ export async function verifyCustomerEmailCode(opts: {
      limit 1`,
     [user.id, codeHash],
   );
+  // Always require a valid code — never mint a session from email alone,
+  // even when the account is already marked verified.
   if (!row) {
     return { ok: false, error: "Invalid or expired verification code." };
   }
@@ -279,10 +290,12 @@ export async function verifyCustomerEmailCode(opts: {
   await sql(`update customer_email_codes set consumed_at = now() where id = $1`, [
     row.id,
   ]);
-  await sql(
-    `update customer_users set email_verified_at = now() where id = $1`,
-    [user.id],
-  );
+  if (!user.email_verified_at) {
+    await sql(
+      `update customer_users set email_verified_at = now() where id = $1`,
+      [user.id],
+    );
+  }
 
   await setSessionCookie({
     id: user.id,
@@ -325,15 +338,6 @@ export async function signupCustomer(input: {
   const pw = validateCustomerPassword(input.password);
   if (!pw.ok) return pw;
 
-  const ip = input.req ? clientIp(input.req) : "unknown";
-  const ipLimit = checkRateLimit({
-    key: `customer-signup:ip:${ip}`,
-    limit: 10,
-    windowMs: 60 * 60 * 1000,
-  });
-  if (!ipLimit.ok) {
-    return { ok: false, error: "Too many sign-up attempts. Try again later." };
-  }
   const emailLimit = checkRateLimit({
     key: `customer-signup:email:${email}`,
     limit: 6,
@@ -341,6 +345,17 @@ export async function signupCustomer(input: {
   });
   if (!emailLimit.ok) {
     return { ok: false, error: "Could not create account." };
+  }
+  const ip = input.req ? clientIp(input.req) : null;
+  if (ip) {
+    const ipLimit = checkRateLimit({
+      key: `customer-signup:ip:${ip}`,
+      limit: 10,
+      windowMs: 60 * 60 * 1000,
+    });
+    if (!ipLimit.ok) {
+      return { ok: false, error: "Too many sign-up attempts. Try again later." };
+    }
   }
 
   const existing = await sqlOne<{ id: number }>(
@@ -418,16 +433,6 @@ export async function loginCustomer(
   | { ok: false; error: string }
 > {
   const normalized = email.toLowerCase().trim();
-  const ip = req ? clientIp(req) : "unknown";
-
-  const ipLimit = checkRateLimit({
-    key: `customer-login:ip:${ip}`,
-    limit: 30,
-    windowMs: 60 * 60 * 1000,
-  });
-  if (!ipLimit.ok) {
-    return { ok: false, error: "Too many login attempts. Try again later." };
-  }
   const emailLimit = checkRateLimit({
     key: `customer-login:email:${normalized}`,
     limit: 15,
@@ -435,6 +440,17 @@ export async function loginCustomer(
   });
   if (!emailLimit.ok) {
     return { ok: false, error: "Too many login attempts. Try again later." };
+  }
+  const ip = req ? clientIp(req) : null;
+  if (ip) {
+    const ipLimit = checkRateLimit({
+      key: `customer-login:ip:${ip}`,
+      limit: 30,
+      windowMs: 60 * 60 * 1000,
+    });
+    if (!ipLimit.ok) {
+      return { ok: false, error: "Too many login attempts. Try again later." };
+    }
   }
 
   const lock = loginLocks.get(normalized);
