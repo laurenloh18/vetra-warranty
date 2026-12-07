@@ -3,6 +3,7 @@ import type { Claim, Paddle, Registration, Retailer } from "./types";
 import { PUBLIC_WARRANTY_BASE } from "./types";
 import {
   computeRegistrationFlags,
+  isWarrantyActive,
   warrantyWindow,
 } from "./warranty";
 
@@ -344,7 +345,7 @@ export async function markRegistrationEmailVerified(
   return true;
 }
 
-/** Link a logged-in customer to a legacy pending registration and activate. */
+/** Link a verified logged-in customer to a legacy pending registration and activate. */
 export async function activatePendingForCustomer(opts: {
   paddleId: string;
   customerUserId: number;
@@ -361,6 +362,12 @@ export async function activatePendingForCustomer(opts: {
   ) {
     return false;
   }
+  // Require the customer account email itself to be verified.
+  const account = await sqlOne<{ email_verified_at: string | Date | null }>(
+    `select email_verified_at from customer_users where id = $1`,
+    [opts.customerUserId],
+  );
+  if (!account?.email_verified_at) return false;
   await sql(
     `update registrations
      set customer_user_id = coalesce(customer_user_id, $2)
@@ -589,6 +596,12 @@ export async function createClaim(input: {
   }
   if (paddle.status === "revoked") {
     return { ok: false, error: "This paddle’s warranty has been revoked." };
+  }
+  if (!isWarrantyActive(reg.warranty_ends_at, paddle.status)) {
+    return {
+      ok: false,
+      error: "This paddle’s warranty coverage has ended.",
+    };
   }
 
   const claimCount = await sqlOne<{ n: number }>(

@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { getCustomerSession } from "@/lib/customer-auth";
+import { getVerifiedCustomerSession } from "@/lib/customer-auth";
 import { publicJson } from "@/lib/mail";
 import { registerPaddle } from "@/lib/paddles";
 import {
@@ -57,12 +57,13 @@ export async function POST(
   }
 
   try {
-    const session = await getCustomerSession();
+    const session = await getVerifiedCustomerSession();
     if (!session) {
       return publicJson(
         {
           ok: false,
-          error: "Sign in to your Vetra account before registering warranty.",
+          error:
+            "Sign in with a verified Vetra account email before registering warranty.",
         },
         { status: 401 },
       );
@@ -169,7 +170,6 @@ export async function POST(
 
     return publicJson({
       ok: true,
-      flags: result.flags,
       activated: true,
       message: "You're all set! Your warranty is now registered.",
     });

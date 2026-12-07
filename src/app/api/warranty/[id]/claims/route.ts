@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getCustomerSession } from "@/lib/customer-auth";
+import { getVerifiedCustomerSession } from "@/lib/customer-auth";
 import { createClaim, getRegistration } from "@/lib/paddles";
 import {
   checkRateLimit,
@@ -54,12 +54,13 @@ export async function POST(
   }
 
   try {
-    const session = await getCustomerSession();
+    const session = await getVerifiedCustomerSession();
     if (!session) {
       return NextResponse.json(
         {
           ok: false,
-          error: "Sign in to your Vetra account to submit a claim.",
+          error:
+            "Sign in with a verified Vetra account email to submit a claim.",
         },
         { status: 401 },
       );
