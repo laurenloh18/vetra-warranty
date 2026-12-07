@@ -11,6 +11,7 @@ import {
   getReplacementForOriginal,
   searchPaddles,
 } from "@/lib/paddles";
+import { paddleProductLabel } from "@/lib/product";
 import { countryDisplayName } from "@/lib/types";
 import { formatDisplayDate, isWarrantyActive } from "@/lib/warranty";
 
@@ -69,6 +70,7 @@ export default async function StaffPaddlePage({ params }: Props) {
   const active =
     registration &&
     isWarrantyActive(registration.warranty_ends_at, paddle.status);
+  const productLine = paddleProductLabel(paddle);
 
   return (
     <>
@@ -79,6 +81,9 @@ export default async function StaffPaddlePage({ params }: Props) {
         <h1 className="font-display mt-3 text-5xl">{paddle.id}</h1>
         <div className="mt-3 flex flex-wrap gap-2">
           <span className="badge badge-neutral">{paddle.status}</span>
+          {paddle.colour ? (
+            <span className="badge badge-neutral">{paddle.colour}</span>
+          ) : null}
           {paddle.replaces_paddle_id ? (
             <span className="badge badge-neutral">Replacement</span>
           ) : null}
@@ -88,6 +93,9 @@ export default async function StaffPaddlePage({ params }: Props) {
             </span>
           ) : null}
         </div>
+        {productLine ? (
+          <p className="mt-3 text-sm font-semibold">{productLine}</p>
+        ) : null}
         {paddle.replaces_paddle_id ? (
           <p className="mt-3 text-sm text-muted">
             Replacement for{" "}
@@ -112,6 +120,30 @@ export default async function StaffPaddlePage({ params }: Props) {
         ) : null}
 
         <div className="mt-8 grid gap-6 lg:grid-cols-2">
+          <section className="surface rounded-3xl p-6">
+            <h2 className="font-display text-2xl">Product</h2>
+            <dl className="mt-4 space-y-3 text-sm">
+              <div>
+                <dt className="text-muted">Product</dt>
+                <dd className="font-semibold">
+                  {paddle.product || "—"}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-muted">Colour</dt>
+                <dd className="font-semibold">{paddle.colour || "—"}</dd>
+              </div>
+              <div>
+                <dt className="text-muted">Core</dt>
+                <dd className="font-semibold">{paddle.core || "—"}</dd>
+              </div>
+              <div>
+                <dt className="text-muted">Batch</dt>
+                <dd className="font-semibold">{paddle.batch_id}</dd>
+              </div>
+            </dl>
+          </section>
+
           <section className="surface rounded-3xl p-6">
             <h2 className="font-display text-2xl">Registration</h2>
             {registration ? (

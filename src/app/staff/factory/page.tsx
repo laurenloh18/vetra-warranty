@@ -55,11 +55,18 @@ export default async function StaffFactoryPage() {
 
           <div className="mt-8 rounded-2xl bg-ink/5 p-4 text-sm text-muted">
             <p className="font-semibold text-ink">CSV columns</p>
-            <p className="mt-1 font-mono text-xs">paddle_id,nfc_url</p>
+            <p className="mt-1 font-mono text-xs">
+              paddle_id,product,colour,core,nfc_url
+            </p>
             <p className="mt-3">
+              Project Nebula batch: 1000 Grey (MPP, <code>NB-1…</code>) + 1000
+              Blue (EPP, <code>NB-2…</code>).
+            </p>
+            <p className="mt-2">
               Example:{" "}
-              <code className="text-ink">
-                NB-ABC123XYZ9,{PUBLIC_WARRANTY_BASE}/NB-ABC123XYZ9
+              <code className="text-ink break-all">
+                NB-12SAMPLEMYA,Project Nebula,Grey,MPP Nova Core,
+                {PUBLIC_WARRANTY_BASE}/NB-12SAMPLEMYA
               </code>
             </p>
           </div>

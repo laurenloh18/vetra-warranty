@@ -26,7 +26,7 @@ export function LookupForm() {
           <input
             id="paddle-lookup"
             className="paddle-id-input__suffix"
-            placeholder="22SAMPLEMYA"
+            placeholder="12SAMPLEMYA"
             value={suffix}
             onChange={(e) => {
               const raw = e.target.value.toUpperCase();

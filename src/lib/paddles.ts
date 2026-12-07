@@ -392,16 +392,37 @@ export async function getPaddleEvents(paddleId: string) {
 }
 
 export async function factoryCsvRows(batchId?: string): Promise<
-  Array<{ id: string; url: string }>
+  Array<{
+    id: string;
+    product: string;
+    colour: string;
+    core: string;
+    url: string;
+  }>
 > {
   const rows = batchId
-    ? await sql<{ id: string }>(
-        `select id from paddles where batch_id = $1 order by id`,
+    ? await sql<{
+        id: string;
+        product: string | null;
+        colour: string | null;
+        core: string | null;
+      }>(
+        `select id, product, colour, core from paddles
+         where batch_id = $1
+         order by colour nulls last, id`,
         [batchId],
       )
-    : await sql<{ id: string }>(`select id from paddles order by id`);
+    : await sql<{
+        id: string;
+        product: string | null;
+        colour: string | null;
+        core: string | null;
+      }>(`select id, product, colour, core from paddles order by colour nulls last, id`);
   return rows.map((r) => ({
     id: r.id,
+    product: r.product || "Project Nebula",
+    colour: r.colour || "",
+    core: r.core || "",
     url: `${PUBLIC_WARRANTY_BASE}/${r.id}`,
   }));
 }

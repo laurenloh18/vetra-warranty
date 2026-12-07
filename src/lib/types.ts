@@ -33,6 +33,10 @@ export type Paddle = {
   status: PaddleStatus;
   /** When set, this paddle is a warranty replacement for the original ID. */
   replaces_paddle_id: string | null;
+  /** Factory catalogue — Project Nebula for the Dec 2026 batch. */
+  product: string | null;
+  colour: string | null;
+  core: string | null;
   created_at: string | Date;
 };
 
@@ -109,11 +113,13 @@ export const FIRST_BATCH_ID = "batch-2026-01";
 
 /**
  * Stable demo / preview paddle IDs always present after seed.
- * Factory batch IDs are otherwise random per environment.
- * Primary customer-facing samples use NB-; legacy VP- IDs still resolve.
+ * Nebula Grey = `NB-1…` (MPP); Nebula Blue = `NB-2…` (EPP).
+ * Legacy VP- IDs still resolve.
  */
 export const DEMO_PADDLE_IDS = [
+  "NB-12SAMPLEMYA",
   "NB-22SAMPLEMYA",
+  "NB-12SAMPLEMYB",
   "NB-22SAMPLEMYB",
   "NB-22MEXBBF2F",
   "NB-22EXPIRED01",
@@ -124,8 +130,14 @@ export const DEMO_PADDLE_IDS = [
   "VP-22MEXBBF2F",
 ] as const;
 
-/** Preferred demo ID for Lauren / Try Live testing. */
-export const DEMO_PADDLE_ID = "NB-22SAMPLEMYA";
+/** Preferred Grey (MPP) demo for Lauren / Try Live. */
+export const DEMO_GREY_PADDLE_ID = "NB-12SAMPLEMYA";
+
+/** Preferred Blue (EPP) demo for Lauren / Try Live. */
+export const DEMO_BLUE_PADDLE_ID = "NB-22SAMPLEMYA";
+
+/** @deprecated Prefer DEMO_GREY_PADDLE_ID / DEMO_BLUE_PADDLE_ID. */
+export const DEMO_PADDLE_ID = DEMO_GREY_PADDLE_ID;
 
 /** Registered paddle with an expired warranty window (demo). */
 export const DEMO_EXPIRED_PADDLE_ID = "NB-22EXPIRED01";

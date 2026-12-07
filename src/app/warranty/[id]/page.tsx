@@ -13,6 +13,7 @@ import {
   getRegistration,
 } from "@/lib/paddles";
 import { SUPPORT_EMAIL, SUPPORT_MAILTO } from "@/lib/contact";
+import { paddleProductLabel } from "@/lib/product";
 import {
   formatDisplayDate,
   isWarrantyActive,
@@ -172,6 +173,7 @@ export default async function WarrantyPaddlePage({
     : null;
 
   const heroCompact = ended || isReplacement || Boolean(ctaHref);
+  const productLine = paddleProductLabel(livePaddle);
 
   return (
     <CustomerShell>
@@ -190,6 +192,9 @@ export default async function WarrantyPaddlePage({
             <span className="scan-chip__dot" aria-hidden />
             {statusLabel}
           </div>
+          {productLine && !revoked ? (
+            <p className="anim-rise-late scan-product">{productLine}</p>
+          ) : null}
           {justRegistered && activated ? (
             <p className="anim-rise-late scan-banner">
               You&apos;re all set! Your warranty is now registered.
@@ -234,6 +239,7 @@ export default async function WarrantyPaddlePage({
         {unregistered ? (
           <UnregisteredRegisterFlow
             paddleId={livePaddle.id}
+            productLine={productLine}
             initialCustomer={customerInfo}
           />
         ) : null}
@@ -260,6 +266,12 @@ export default async function WarrantyPaddlePage({
             <section className="scan-panel anim-rise-late">
               <h2 className="font-display scan-panel__title">Coverage</h2>
               <dl className="scan-meta">
+                {productLine ? (
+                  <div className="scan-meta__wide">
+                    <dt>Product</dt>
+                    <dd>{productLine}</dd>
+                  </div>
+                ) : null}
                 <div>
                   <dt>Authenticity</dt>
                   <dd>

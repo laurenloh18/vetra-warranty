@@ -5,13 +5,24 @@ import type pg from "pg";
 import { hashPassword } from "./auth-hash";
 import { createPaddleId } from "./ids";
 import {
+  BLUE_VARIANT,
+  GREY_VARIANT,
+  NEBULA_PRODUCT,
+  variantFromPaddleId,
+} from "./product";
+import {
+  DEMO_BLUE_PADDLE_ID,
   DEMO_EXPIRED_PADDLE_ID,
+  DEMO_GREY_PADDLE_ID,
   DEMO_ORIGINAL_COVERED_PADDLE_ID,
   DEMO_PADDLE_IDS,
   DEMO_REPLACEMENT_PADDLE_ID,
   FIRST_BATCH_ID,
   FIRST_BATCH_SIZE,
 } from "./types";
+
+const GREY_BATCH_COUNT = 1000;
+const BLUE_BATCH_COUNT = 1000;
 
 type SeedRetailer = {
   name: string;
@@ -106,43 +117,148 @@ export async function ensureSeeded(): Promise<void> {
   if (!batch[0]) {
     await query(
       "insert into paddle_batches (id, label, size) values ($1, $2, $3)",
-      [FIRST_BATCH_ID, "First production batch — Dec 2026", FIRST_BATCH_SIZE],
+      [
+        FIRST_BATCH_ID,
+        "Project Nebula — 1000 Grey (MPP) + 1000 Blue (EPP)",
+        FIRST_BATCH_SIZE,
+      ],
     );
-    const ids = new Set<string>(DEMO_PADDLE_IDS);
-    while (ids.size < FIRST_BATCH_SIZE) {
-      ids.add(createPaddleId());
+
+    const greyIds = new Set<string>(
+      DEMO_PADDLE_IDS.filter((id) => id.startsWith("NB-1")),
+    );
+    const blueIds = new Set<string>(
+      DEMO_PADDLE_IDS.filter((id) => id.startsWith("NB-2")),
+    );
+
+    while (greyIds.size < GREY_BATCH_COUNT) {
+      greyIds.add(createPaddleId("grey"));
     }
-    const list = [...ids];
-    const chunk = 100;
-    for (let i = 0; i < list.length; i += chunk) {
-      const slice = list.slice(i, i + chunk);
+    while (blueIds.size < BLUE_BATCH_COUNT) {
+      blueIds.add(createPaddleId("blue"));
+    }
+
+    const rows: Array<{
+      id: string;
+      product: string;
+      colour: string;
+      core: string;
+    }> = [
+      ...[...greyIds].map((id) => ({
+        id,
+        product: NEBULA_PRODUCT,
+        colour: GREY_VARIANT.colour,
+        core: GREY_VARIANT.core,
+      })),
+      ...[...blueIds].map((id) => ({
+        id,
+        product: NEBULA_PRODUCT,
+        colour: BLUE_VARIANT.colour,
+        core: BLUE_VARIANT.core,
+      })),
+    ];
+
+    const chunk = 50;
+    for (let i = 0; i < rows.length; i += chunk) {
+      const slice = rows.slice(i, i + chunk);
       const values: string[] = [];
       const params: unknown[] = [];
-      slice.forEach((id, idx) => {
-        const a = idx * 2 + 1;
-        const b = idx * 2 + 2;
-        values.push(`($${a}, $${b})`);
-        params.push(id, FIRST_BATCH_ID);
+      slice.forEach((row, idx) => {
+        const base = idx * 5;
+        values.push(
+          `($${base + 1}, $${base + 2}, $${base + 3}, $${base + 4}, $${base + 5})`,
+        );
+        params.push(
+          row.id,
+          FIRST_BATCH_ID,
+          row.product,
+          row.colour,
+          row.core,
+        );
       });
       await query(
-        `insert into paddles (id, batch_id) values ${values.join(",")}`,
+        `insert into paddles (id, batch_id, product, colour, core)
+         values ${values.join(",")}`,
         params,
       );
     }
   }
 
-  // Always ensure stable demo IDs exist (local preview + already-seeded envs).
+  // Always ensure stable demo IDs exist with correct Nebula catalogue fields.
   for (const id of DEMO_PADDLE_IDS) {
+    const variant = variantFromPaddleId(id) ?? BLUE_VARIANT;
     await query(
-      `insert into paddles (id, batch_id)
-       values ($1, $2)
-       on conflict (id) do nothing`,
-      [id, FIRST_BATCH_ID],
+      `insert into paddles (id, batch_id, product, colour, core)
+       values ($1, $2, $3, $4, $5)
+       on conflict (id) do update
+         set product = excluded.product,
+             colour = excluded.colour,
+             core = excluded.core`,
+      [
+        id,
+        FIRST_BATCH_ID,
+        NEBULA_PRODUCT,
+        variant.colour,
+        variant.core,
+      ],
     );
   }
 
+  await ensureNebulaProductBackfill(query);
   await ensureExpiredWarrantyDemo(query);
   await ensureReplacementWarrantyDemo(query);
+}
+
+/** Backfill product/colour/core on paddles seeded before Nebula columns existed. */
+async function ensureNebulaProductBackfill(
+  query: <T = Record<string, unknown>>(
+    text: string,
+    params?: unknown[],
+  ) => Promise<T[]>,
+): Promise<void> {
+  await query(
+    `update paddles
+     set product = $1,
+         colour = $2,
+         core = $3
+     where (product is null or colour is null or core is null)
+       and id like 'NB-1%'`,
+    [NEBULA_PRODUCT, GREY_VARIANT.colour, GREY_VARIANT.core],
+  );
+  await query(
+    `update paddles
+     set product = $1,
+         colour = $2,
+         core = $3
+     where (product is null or colour is null or core is null)
+       and id like 'NB-2%'`,
+    [NEBULA_PRODUCT, BLUE_VARIANT.colour, BLUE_VARIANT.core],
+  );
+  // Legacy VP / odd IDs without a colour digit → Blue catalogue default.
+  await query(
+    `update paddles
+     set product = coalesce(product, $1),
+         colour = coalesce(colour, $2),
+         core = coalesce(core, $3)
+     where product is null or colour is null or core is null`,
+    [NEBULA_PRODUCT, BLUE_VARIANT.colour, BLUE_VARIANT.core],
+  );
+
+  // Ensure preferred Grey + Blue demos are present for Try Live.
+  for (const [id, variant] of [
+    [DEMO_GREY_PADDLE_ID, GREY_VARIANT],
+    [DEMO_BLUE_PADDLE_ID, BLUE_VARIANT],
+  ] as const) {
+    await query(
+      `insert into paddles (id, batch_id, product, colour, core)
+       values ($1, $2, $3, $4, $5)
+       on conflict (id) do update
+         set product = excluded.product,
+             colour = excluded.colour,
+             core = excluded.core`,
+      [id, FIRST_BATCH_ID, NEBULA_PRODUCT, variant.colour, variant.core],
+    );
+  }
 }
 
 async function ensureExpiredWarrantyDemo(

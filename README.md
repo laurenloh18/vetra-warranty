@@ -51,14 +51,16 @@ In production, set the same bootstrap vars (or insert staff in the database) plu
 
 ## Demo paddle IDs
 
+Project Nebula factory batch: **1000 Grey (MPP, `NB-1…`) + 1000 Blue (EPP, `NB-2…`)**.
+
 Stable IDs always seeded (even if the random factory batch already exists):
 
-- `NB-22SAMPLEMYA` — unregistered demo (preferred preview URL)
-- `NB-22SAMPLEMYB`
-- `NB-22MEXBBF2F`
+- `NB-12SAMPLEMYA` — Grey / MPP Nova Core (preferred unregistered preview)
+- `NB-22SAMPLEMYA` — Blue / EPP Nova Core (unregistered preview)
+- `NB-12SAMPLEMYB` / `NB-22SAMPLEMYB` / `NB-22MEXBBF2F`
 - Legacy `VP-22SAMPLEMYA` / `VP-22SAMPLEMYB` / `VP-22MEXBBF2F` still resolve
 
-Example: `http://127.0.0.1:3000/warranty/NB-22SAMPLEMYA`
+Example: `http://127.0.0.1:3000/warranty/NB-12SAMPLEMYA`
 
 Other factory IDs are random per environment and will 404 if copied from an old DB.
 
