@@ -4,6 +4,10 @@ import { hashPassword, verifyPasswordOrDummy } from "./auth-hash";
 import { validateCustomerPassword } from "./customer-password";
 import { checkRateLimit, clientIp } from "./rate-limit";
 import { sql, sqlOne } from "./db";
+import {
+  sessionCookieClearOptions,
+  sessionCookieOptions,
+} from "./session-cookie";
 
 export {
   CUSTOMER_PASSWORD_CRITERIA,
@@ -94,13 +98,7 @@ function verify(token: string): CustomerSession | null {
 async function setSessionCookie(session: CustomerSession): Promise<void> {
   const token = sign(session);
   const jar = await cookies();
-  jar.set(COOKIE, token, {
-    httpOnly: true,
-    sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
-    path: "/",
-    maxAge: SESSION_DAYS * 24 * 60 * 60,
-  });
+  jar.set(COOKIE, token, sessionCookieOptions(SESSION_DAYS * 24 * 60 * 60));
 }
 
 export async function signupCustomer(input: {
@@ -244,9 +242,9 @@ export async function loginCustomer(
 
 export async function logoutCustomer(): Promise<void> {
   const jar = await cookies();
-  jar.delete(COOKIE);
+  jar.delete(sessionCookieClearOptions(COOKIE));
   // Clear pre-v2 preview cookies so Try Live sessions drop cleanly.
-  jar.delete("vetra_customer_session");
+  jar.delete(sessionCookieClearOptions("vetra_customer_session"));
 }
 
 export async function getCustomerSession(): Promise<CustomerSession | null> {
