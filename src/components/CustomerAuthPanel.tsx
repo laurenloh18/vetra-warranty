@@ -119,7 +119,7 @@ export function CustomerAuthPanel({
       const res = await fetch("/api/customer/resend-verification", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: pendingEmail }),
+        body: JSON.stringify({ email: pendingEmail, password }),
       });
       const data = (await res.json()) as AuthResponse & {
         autoVerified?: boolean;
