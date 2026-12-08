@@ -84,6 +84,107 @@ async function maybeSeedStaff(
   );
 }
 
+type SeedQuery = <T = Record<string, unknown>>(
+  text: string,
+  params?: unknown[],
+) => Promise<T[]>;
+
+/**
+ * Ensure `batch-2026-01` has at least 1000 Grey (NB-1…) + 1000 Blue (NB-2…).
+ * Idempotent top-up: never deletes existing paddles, demos, or registrations.
+ * If a prior boot created the batch row but timed out mid-insert, later boots
+ * finish the missing IDs instead of skipping forever.
+ */
+async function ensureFactoryBatchTopUp(query: SeedQuery): Promise<void> {
+  await query(
+    `insert into paddle_batches (id, label, size) values ($1, $2, $3)
+     on conflict (id) do nothing`,
+    [
+      FIRST_BATCH_ID,
+      "Project Nebula — 1000 Grey (MPP) + 1000 Blue (EPP)",
+      FIRST_BATCH_SIZE,
+    ],
+  );
+
+  // Load all Nebula colour IDs (any batch) so generated IDs never collide on PK.
+  const existing = await query<{ id: string }>(
+    `select id from paddles where id like 'NB-1%' or id like 'NB-2%'`,
+  );
+  const alreadyPresent = new Set(existing.map((row) => row.id));
+
+  const greyIds = new Set<string>(
+    [...alreadyPresent].filter((id) => id.startsWith("NB-1")),
+  );
+  const blueIds = new Set<string>(
+    [...alreadyPresent].filter((id) => id.startsWith("NB-2")),
+  );
+
+  // Demos count toward the 1000-per-colour totals (same as the original seed).
+  for (const id of DEMO_PADDLE_IDS) {
+    if (id.startsWith("NB-1")) greyIds.add(id);
+    if (id.startsWith("NB-2")) blueIds.add(id);
+  }
+
+  while (greyIds.size < GREY_BATCH_COUNT) {
+    greyIds.add(createPaddleId("grey"));
+  }
+  while (blueIds.size < BLUE_BATCH_COUNT) {
+    blueIds.add(createPaddleId("blue"));
+  }
+
+  const rows: Array<{
+    id: string;
+    product: string;
+    colour: string;
+    core: string;
+  }> = [
+    ...[...greyIds]
+      .filter((id) => !alreadyPresent.has(id))
+      .map((id) => ({
+        id,
+        product: NEBULA_PRODUCT,
+        colour: GREY_VARIANT.colour,
+        core: GREY_VARIANT.core,
+      })),
+    ...[...blueIds]
+      .filter((id) => !alreadyPresent.has(id))
+      .map((id) => ({
+        id,
+        product: NEBULA_PRODUCT,
+        colour: BLUE_VARIANT.colour,
+        core: BLUE_VARIANT.core,
+      })),
+  ];
+
+  if (rows.length === 0) return;
+
+  const chunk = 50;
+  for (let i = 0; i < rows.length; i += chunk) {
+    const slice = rows.slice(i, i + chunk);
+    const values: string[] = [];
+    const params: unknown[] = [];
+    slice.forEach((row, idx) => {
+      const base = idx * 5;
+      values.push(
+        `($${base + 1}, $${base + 2}, $${base + 3}, $${base + 4}, $${base + 5})`,
+      );
+      params.push(
+        row.id,
+        FIRST_BATCH_ID,
+        row.product,
+        row.colour,
+        row.core,
+      );
+    });
+    await query(
+      `insert into paddles (id, batch_id, product, colour, core)
+       values ${values.join(",")}
+       on conflict (id) do nothing`,
+      params,
+    );
+  }
+}
+
 export async function ensureSeeded(): Promise<void> {
   const query = await getRawQuery();
 
@@ -110,79 +211,7 @@ export async function ensureSeeded(): Promise<void> {
     }
   }
 
-  const batch = await query<{ id: string }>(
-    "select id from paddle_batches where id = $1",
-    [FIRST_BATCH_ID],
-  );
-  if (!batch[0]) {
-    await query(
-      "insert into paddle_batches (id, label, size) values ($1, $2, $3)",
-      [
-        FIRST_BATCH_ID,
-        "Project Nebula — 1000 Grey (MPP) + 1000 Blue (EPP)",
-        FIRST_BATCH_SIZE,
-      ],
-    );
-
-    const greyIds = new Set<string>(
-      DEMO_PADDLE_IDS.filter((id) => id.startsWith("NB-1")),
-    );
-    const blueIds = new Set<string>(
-      DEMO_PADDLE_IDS.filter((id) => id.startsWith("NB-2")),
-    );
-
-    while (greyIds.size < GREY_BATCH_COUNT) {
-      greyIds.add(createPaddleId("grey"));
-    }
-    while (blueIds.size < BLUE_BATCH_COUNT) {
-      blueIds.add(createPaddleId("blue"));
-    }
-
-    const rows: Array<{
-      id: string;
-      product: string;
-      colour: string;
-      core: string;
-    }> = [
-      ...[...greyIds].map((id) => ({
-        id,
-        product: NEBULA_PRODUCT,
-        colour: GREY_VARIANT.colour,
-        core: GREY_VARIANT.core,
-      })),
-      ...[...blueIds].map((id) => ({
-        id,
-        product: NEBULA_PRODUCT,
-        colour: BLUE_VARIANT.colour,
-        core: BLUE_VARIANT.core,
-      })),
-    ];
-
-    const chunk = 50;
-    for (let i = 0; i < rows.length; i += chunk) {
-      const slice = rows.slice(i, i + chunk);
-      const values: string[] = [];
-      const params: unknown[] = [];
-      slice.forEach((row, idx) => {
-        const base = idx * 5;
-        values.push(
-          `($${base + 1}, $${base + 2}, $${base + 3}, $${base + 4}, $${base + 5})`,
-        );
-        params.push(
-          row.id,
-          FIRST_BATCH_ID,
-          row.product,
-          row.colour,
-          row.core,
-        );
-      });
-      await query(
-        `insert into paddles (id, batch_id, product, colour, core)
-         values ${values.join(",")}`,
-        params,
-      );
-    }
-  }
+  await ensureFactoryBatchTopUp(query);
 
   // Always ensure stable demo IDs exist with correct Nebula catalogue fields.
   for (const id of DEMO_PADDLE_IDS) {
