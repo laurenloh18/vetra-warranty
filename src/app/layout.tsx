@@ -17,6 +17,29 @@ export const metadata: Metadata = {
   title: "Vetra Warranty",
   description:
     "Authenticate and register your Vetra pickleball paddle warranty.",
+  // Prefer /warranty/* icon URLs so Cloudflare’s existing warranty* proxy
+  // serves the Vetra V mark on www (root /favicon.ico hits Shopify → 404).
+  icons: {
+    icon: [
+      {
+        url: "/warranty/favicon.ico",
+        sizes: "48x48",
+        type: "image/x-icon",
+      },
+      {
+        url: "/warranty/icon.png",
+        sizes: "512x512",
+        type: "image/png",
+      },
+    ],
+    apple: [
+      {
+        url: "/warranty/apple-icon.png",
+        sizes: "180x180",
+        type: "image/png",
+      },
+    ],
+  },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
