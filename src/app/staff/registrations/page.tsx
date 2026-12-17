@@ -65,6 +65,11 @@ export default async function StaffRegistrationsPage() {
                       <div className="text-xs text-muted">
                         {row.customer_email}
                       </div>
+                      {row.customer_phone ? (
+                        <div className="text-xs text-muted">
+                          {row.customer_phone}
+                        </div>
+                      ) : null}
                     </td>
                     <td className="px-4 py-3">
                       {formatDisplayDate(row.purchase_date)}

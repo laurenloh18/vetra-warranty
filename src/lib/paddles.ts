@@ -53,7 +53,7 @@ export type RegisterInput = {
   purchaseDate: string;
   customerName: string;
   customerEmail: string;
-  customerPhone?: string;
+  customerPhone: string;
   customerUserId: number;
   receiptFilename: string;
   receiptMime: string;
@@ -117,6 +117,7 @@ export async function registerPaddle(
       purchaseDate: input.purchaseDate,
       customerName: input.customerName,
       customerEmail: input.customerEmail,
+      customerPhone: input.customerPhone,
       reason: "unauthorized_retailer",
       receiptFilename: input.receiptFilename,
       receiptMime: input.receiptMime,
@@ -153,6 +154,7 @@ export async function registerPaddle(
       purchaseDate: input.purchaseDate,
       customerName: input.customerName,
       customerEmail: input.customerEmail,
+      customerPhone: input.customerPhone,
       reason: "duplicate_registration_attempt",
       receiptFilename: input.receiptFilename,
       receiptMime: input.receiptMime,
@@ -204,6 +206,7 @@ export async function registerPaddle(
       purchaseDate: input.purchaseDate,
       customerName: input.customerName,
       customerEmail: input.customerEmail,
+      customerPhone: input.customerPhone,
       reason: "missing_ownership_verification",
       receiptFilename: input.receiptFilename,
       receiptMime: input.receiptMime,
@@ -256,7 +259,7 @@ export async function registerPaddle(
       input.purchaseDate,
       input.customerName.trim(),
       normalizedCustomerEmail,
-      input.customerPhone?.trim() || null,
+      input.customerPhone.trim(),
       input.customerUserId,
       input.receiptFilename,
       input.receiptMime,
@@ -410,6 +413,7 @@ export async function listFlaggedPaddles(): Promise<
     flags: string[] | null;
     customer_name: string | null;
     customer_email: string | null;
+    customer_phone: string | null;
     attempt_reason: string | null;
     created_at: string | Date;
   }>
@@ -420,12 +424,13 @@ export async function listFlaggedPaddles(): Promise<
             r.flags,
             coalesce(r.customer_name, a.customer_name) as customer_name,
             coalesce(r.customer_email, a.customer_email) as customer_email,
+            coalesce(r.customer_phone, a.customer_phone) as customer_phone,
             a.reason as attempt_reason,
             p.created_at
      from paddles p
      left join registrations r on r.paddle_id = p.id
      left join lateral (
-       select customer_name, customer_email, reason
+       select customer_name, customer_email, customer_phone, reason
        from registration_attempts
        where paddle_id = p.id
        order by created_at desc
@@ -445,6 +450,7 @@ export type RegistrationAttemptRow = {
   purchase_date: string | Date | null;
   customer_name: string | null;
   customer_email: string | null;
+  customer_phone: string | null;
   reason: string;
   receipt_filename: string | null;
   created_at: string | Date;
@@ -457,6 +463,7 @@ async function recordRegistrationAttempt(opts: {
   purchaseDate: string;
   customerName: string;
   customerEmail: string;
+  customerPhone: string;
   reason: string;
   receiptFilename: string;
   receiptMime: string;
@@ -465,9 +472,9 @@ async function recordRegistrationAttempt(opts: {
   await sql(
     `insert into registration_attempts
        (paddle_id, country, retailer_name, purchase_date,
-        customer_name, customer_email, reason,
+        customer_name, customer_email, customer_phone, reason,
         receipt_filename, receipt_mime, receipt_data)
-     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
     [
       opts.paddleId,
       opts.country,
@@ -475,6 +482,7 @@ async function recordRegistrationAttempt(opts: {
       opts.purchaseDate,
       opts.customerName,
       opts.customerEmail,
+      opts.customerPhone.trim() || null,
       opts.reason,
       opts.receiptFilename,
       opts.receiptMime,
@@ -488,7 +496,8 @@ export async function listRegistrationAttempts(
 ): Promise<RegistrationAttemptRow[]> {
   return sql<RegistrationAttemptRow>(
     `select id, paddle_id, country, retailer_name, purchase_date,
-            customer_name, customer_email, reason, receipt_filename, created_at
+            customer_name, customer_email, customer_phone, reason,
+            receipt_filename, created_at
      from registration_attempts
      where paddle_id = $1
      order by created_at desc
@@ -512,32 +521,194 @@ export async function revokePaddle(
   );
 }
 
+/**
+ * Clear soft flags on an existing registration and set paddle to registered
+ * (or pending if email not verified yet). Does not create a registration from
+ * a blocked attempt — use `staffResolveFlagged` for that.
+ */
 export async function clearPaddleFlag(
   paddleId: string,
   staffEmail: string,
-): Promise<void> {
-  const reg = await getRegistration(paddleId);
-  const status = !reg
-    ? "unregistered"
-    : reg.email_verified_at
-      ? (reg.flags || []).length > 0
-        ? "flagged"
-        : "registered"
-      : "pending";
-  await sql(`update paddles set status = $1 where id = $2`, [
-    status,
-    paddleId.toUpperCase(),
-  ]);
-  if (reg) {
-    await sql(`update registrations set flags = '{}' where paddle_id = $1`, [
-      paddleId.toUpperCase(),
-    ]);
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const id = paddleId.toUpperCase();
+  const reg = await getRegistration(id);
+  if (!reg) {
+    return {
+      ok: false,
+      error:
+        "No registration on file. Edit the attempt details and use Approve & register.",
+    };
   }
+  await sql(`update registrations set flags = '{}' where paddle_id = $1`, [id]);
+  const status = reg.email_verified_at ? "registered" : "pending";
+  await sql(`update paddles set status = $1 where id = $2`, [status, id]);
   await sql(
     `insert into paddle_events (paddle_id, event_type, detail, staff_email)
      values ($1, $2, $3, $4)`,
-    [paddleId.toUpperCase(), "flag_cleared", "Cleared by staff", staffEmail],
+    [id, "flag_cleared", "Cleared by staff", staffEmail],
   );
+  return { ok: true };
+}
+
+export type StaffResolveFlaggedInput = {
+  paddleId: string;
+  staffEmail: string;
+  customerName: string;
+  customerEmail: string;
+  customerPhone: string;
+  purchaseDate: string;
+  retailerId: number;
+  country?: string;
+};
+
+/**
+ * Staff approve a flagged paddle: update or create the registration with the
+ * edited fields, clear flags, set status to registered. For attempt-only
+ * (unauthorized) cases, copies receipt from the latest attempt.
+ */
+export async function staffResolveFlagged(
+  input: StaffResolveFlaggedInput,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const id = input.paddleId.toUpperCase();
+  const paddle = await getPaddle(id);
+  if (!paddle) return { ok: false, error: "Paddle not found." };
+  if (paddle.status === "revoked") {
+    return { ok: false, error: "Revoked paddles cannot be registered." };
+  }
+
+  const name = input.customerName.trim();
+  const email = input.customerEmail.trim().toLowerCase();
+  const phone = input.customerPhone.trim();
+  if (!name || !email || !email.includes("@") || !phone) {
+    return {
+      ok: false,
+      error: "Customer name, email, and phone are required.",
+    };
+  }
+
+  const retailer = await getRetailer(input.retailerId);
+  if (!retailer) return { ok: false, error: "Retailer not found." };
+  if (!retailer.authorized) {
+    return {
+      ok: false,
+      error: "Pick an authorized retailer before approving.",
+    };
+  }
+
+  const country = (input.country || retailer.country || "MY").trim();
+  if (retailer.country !== country) {
+    return {
+      ok: false,
+      error: "Selected retailer does not match the purchase country.",
+    };
+  }
+
+  const purchaseDate =
+    typeof input.purchaseDate === "string"
+      ? input.purchaseDate.slice(0, 10)
+      : String(input.purchaseDate).slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(purchaseDate)) {
+    return { ok: false, error: "Purchase date must be yyyy-mm-dd." };
+  }
+
+  const window = warrantyWindow(purchaseDate);
+  const existing = await getRegistration(id);
+  const customerUser = await sqlOne<{ id: number }>(
+    `select id from customer_users
+     where lower(email) = $1 and email_verified_at is not null`,
+    [email],
+  );
+
+  if (existing) {
+    await sql(
+      `update registrations
+       set country = $2,
+           retailer_id = $3,
+           purchase_date = $4,
+           customer_name = $5,
+           customer_email = $6,
+           customer_phone = $7,
+           customer_user_id = coalesce($8, customer_user_id),
+           warranty_starts_at = $9,
+           warranty_ends_at = $10,
+           flags = '{}',
+           email_verified_at = coalesce(email_verified_at, now())
+       where paddle_id = $1`,
+      [
+        id,
+        country,
+        input.retailerId,
+        purchaseDate,
+        name,
+        email,
+        phone,
+        customerUser?.id ?? null,
+        window.starts,
+        window.ends,
+      ],
+    );
+  } else {
+    const attempt = await sqlOne<{
+      id: number;
+      receipt_filename: string | null;
+      receipt_mime: string | null;
+      receipt_data: Buffer | Uint8Array | null;
+    }>(
+      `select id, receipt_filename, receipt_mime, receipt_data
+       from registration_attempts
+       where paddle_id = $1
+       order by created_at desc
+       limit 1`,
+      [id],
+    );
+    if (!attempt?.receipt_data) {
+      return {
+        ok: false,
+        error:
+          "No blocked attempt receipt on file. Customer must re-submit, or a registration must already exist.",
+      };
+    }
+    await sql(
+      `insert into registrations (
+         paddle_id, country, retailer_id, purchase_date,
+         customer_name, customer_email, customer_phone, customer_user_id,
+         receipt_filename, receipt_mime, receipt_data,
+         warranty_starts_at, warranty_ends_at, flags, email_verified_at
+       ) values (
+         $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'{}',now()
+       )`,
+      [
+        id,
+        country,
+        input.retailerId,
+        purchaseDate,
+        name,
+        email,
+        phone,
+        customerUser?.id ?? null,
+        attempt.receipt_filename || "receipt",
+        attempt.receipt_mime || "image/jpeg",
+        Uint8Array.from(attempt.receipt_data),
+        window.starts,
+        window.ends,
+      ],
+    );
+  }
+
+  await sql(`update paddles set status = 'registered' where id = $1`, [id]);
+  await sql(
+    `insert into paddle_events (paddle_id, event_type, detail, staff_email)
+     values ($1, $2, $3, $4)`,
+    [
+      id,
+      existing ? "flag_cleared" : "staff_approved_registration",
+      existing
+        ? "Flag cleared / registration updated by staff"
+        : `Staff approved registration for ${name} <${email}>`,
+      input.staffEmail,
+    ],
+  );
+  return { ok: true };
 }
 
 export async function getPaddleEvents(paddleId: string) {
@@ -792,6 +963,7 @@ export type RegistrationListRow = {
   batch_label: string | null;
   customer_name: string;
   customer_email: string;
+  customer_phone: string | null;
   purchase_date: string | Date;
   registered_at: string | Date;
   warranty_starts_at: string | Date;
@@ -810,6 +982,7 @@ export async function listRegistrations(
             b.label as batch_label,
             r.customer_name,
             r.customer_email,
+            r.customer_phone,
             r.purchase_date,
             r.created_at as registered_at,
             r.warranty_starts_at,

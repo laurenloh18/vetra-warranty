@@ -40,16 +40,6 @@ export function StaffPaddleActions({
 
   return (
     <div className="flex flex-wrap gap-3">
-      {status === "flagged" ? (
-        <button
-          className="btn"
-          type="button"
-          disabled={busy}
-          onClick={() => run("clear_flag")}
-        >
-          Clear flag
-        </button>
-      ) : null}
       {status !== "revoked" ? (
         <button
           className="btn btn-ghost"

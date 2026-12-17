@@ -78,7 +78,7 @@ export async function POST(
     const retailerId = Number(form.get("retailerId"));
     const purchaseDateRaw = String(form.get("purchaseDate") || "");
     const purchaseDate = parsePurchaseDateInput(purchaseDateRaw);
-    const customerPhone = String(form.get("customerPhone") || "");
+    const customerPhone = String(form.get("customerPhone") || "").trim();
     const receipt = form.get("receipt");
 
     // Name/email always come from the authenticated account
@@ -89,13 +89,16 @@ export async function POST(
       !country ||
       !retailerId ||
       !purchaseDateRaw ||
+      !customerPhone ||
       !(receipt instanceof File)
     ) {
       return publicJson(
         {
           ok: false,
           error: country
-            ? "Missing required fields."
+            ? !customerPhone
+              ? "Phone number is required."
+              : "Missing required fields."
             : "Choose a valid purchase country / region.",
         },
         { status: 400 },
