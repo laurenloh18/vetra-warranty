@@ -22,15 +22,14 @@ export function ManageWarrantySignIn({
   if (initialCustomer) {
     return (
       <div
-        className="scan-banner flex flex-wrap items-center justify-between gap-3"
+        className="scan-banner scan-banner--danger flex flex-wrap items-center justify-between gap-3"
         role="status"
       >
         <p>
-          Signed in as {initialCustomer.email}. This account is not the owner of
-          this warranty. Sign out, then sign in with the owner email to manage
-          coverage and claims.
+          This warranty belongs to a different account. Sign in with the email
+          used to register it to manage coverage and claims.
         </p>
-        <CustomerLogoutButton />
+        <CustomerLogoutButton label="Try again" loadingLabel="Signing out…" />
       </div>
     );
   }
