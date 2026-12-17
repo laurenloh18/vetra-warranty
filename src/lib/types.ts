@@ -123,8 +123,8 @@ export const QA_BATCH_LABEL = "Manual QA paddles (not factory inventory)";
  * Nebula Grey = `NB-1…` (MPP); Nebula Blue = `NB-2…` (EPP).
  * Legacy VP- IDs still resolve.
  *
- * Retired registered demos (NB-22EXPIRED01 / ORIGCOV01 / REPLACE01) are removed
- * on seed — see `RETIRED_DEMO_PADDLE_IDS`.
+ * Never delete or rewrite factory-batch paddle IDs without Lauren’s explicit OK.
+ * Production NFC list: Project store `docs/factory-nebula-2000-nfc-urls.csv`.
  */
 export const DEMO_PADDLE_IDS = [
   "NB-12SAMPLEMYA",
@@ -147,13 +147,23 @@ export const DEMO_BLUE_PADDLE_ID = "NB-22SAMPLEMYA";
 export const DEMO_PADDLE_ID = DEMO_GREY_PADDLE_ID;
 
 /**
- * Former registered demo IDs — deleted on every seed so they stop inflating
- * REGISTERED / people counts. Not re-created.
+ * Removed from Lauren’s supplier CSV — do not re-create. Seed deletes these
+ * if present so they cannot return as factory or demo rows.
  */
-export const RETIRED_DEMO_PADDLE_IDS = [
+export const RETIRED_FROM_FACTORY_CSV_IDS = [
   "NB-22EXPIRED01",
   "NB-22ORIGCOV01",
   "NB-22REPLACE01",
+] as const;
+
+/**
+ * Fresh Blue / EPP factory replacements for the three retired CSV rows.
+ * Seed inserts these as unregistered paddles in `batch-2026-01` only.
+ */
+export const FACTORY_CSV_REPLACEMENT_IDS = [
+  "NB-2CVZ7HAS3A",
+  "NB-27XD7FS4DS",
+  "NB-2CEU96FCYR",
 ] as const;
 
 /**
