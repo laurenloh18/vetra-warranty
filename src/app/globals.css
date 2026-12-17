@@ -553,6 +553,12 @@ textarea {
   font-size: 0.92rem;
 }
 
+.scan-banner--danger {
+  border-color: color-mix(in srgb, var(--danger) 45%, transparent);
+  background: color-mix(in srgb, var(--danger) 18%, transparent);
+  color: #fecaca;
+}
+
 .scan-support {
   margin-top: 1.5rem;
   color: rgba(255, 255, 255, 0.55);

@@ -5,8 +5,12 @@ import { useRouter } from "next/navigation";
 
 export function CustomerLogoutButton({
   className = "",
+  label = "Log out",
+  loadingLabel = "Logging out…",
 }: {
   className?: string;
+  label?: string;
+  loadingLabel?: string;
 }) {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
@@ -28,7 +32,7 @@ export function CustomerLogoutButton({
       onClick={onLogout}
       disabled={loading}
     >
-      {loading ? "Logging out…" : "Log out"}
+      {loading ? loadingLabel : label}
     </button>
   );
 }

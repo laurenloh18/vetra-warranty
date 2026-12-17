@@ -344,9 +344,7 @@ export default async function WarrantyPaddlePage({
                 </h2>
                 <p className="scan-panel__lede">
                   Sign in with the Vetra account used at registration to see
-                  coverage details and submit a claim. This paddle is already
-                  registered — signing in as someone else will not open a new
-                  registration.
+                  coverage details and submit a claim.
                 </p>
                 <ManageWarrantySignIn initialCustomer={customerInfo} />
               </section>
