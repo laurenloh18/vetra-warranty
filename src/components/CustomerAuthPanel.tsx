@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { PasswordField } from "@/components/PasswordField";
 import {
   CUSTOMER_PASSWORD_CRITERIA,
   CUSTOMER_PASSWORD_ERROR_INTRO,
@@ -259,32 +260,28 @@ export function CustomerAuthPanel({
             autoComplete="email"
           />
         </div>
-        <div className="field">
-          <label htmlFor="customer-password">Password</label>
-          <input
-            id="customer-password"
-            type="password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            required
-            minLength={8}
-            autoComplete={
-              mode === "signup" ? "new-password" : "current-password"
-            }
-          />
-          {mode === "signup" ? (
-            <div
-              className={`mt-2 text-sm ${passwordError ? "text-danger" : "text-white/55"}`}
-            >
-              <p className="font-medium">Password must:</p>
-              <ul className="mt-1 list-disc space-y-0.5 pl-5">
-                {CUSTOMER_PASSWORD_CRITERIA.map((line) => (
-                  <li key={line}>{line}</li>
-                ))}
-              </ul>
-            </div>
-          ) : null}
-        </div>
+        <PasswordField
+          id="customer-password"
+          value={password}
+          onChange={setPassword}
+          required
+          minLength={8}
+          autoComplete={
+            mode === "signup" ? "new-password" : "current-password"
+          }
+        />
+        {mode === "signup" ? (
+          <div
+            className={`-mt-2 text-sm ${passwordError ? "text-danger" : "text-white/55"}`}
+          >
+            <p className="font-medium">Password must:</p>
+            <ul className="mt-1 list-disc space-y-0.5 pl-5">
+              {CUSTOMER_PASSWORD_CRITERIA.map((line) => (
+                <li key={line}>{line}</li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
         {error && !passwordError ? (
           <div className="rounded-2xl border border-danger/30 bg-danger/10 px-4 py-3 text-sm text-danger">
             {error}
