@@ -204,8 +204,10 @@ export const QA_UNKNOWN_PADDLE_ID = "NB-1ZZNOTREAL";
 /** Seeded MY customer account for interactive QA (register + claim). */
 export const QA_TESTER_EMAIL = "qa.tester@vetra.test";
 export const QA_TESTER_NAME = "QA Tester";
-/** Fixture password only — documented in the QA checklist. */
-export const QA_TESTER_PASSWORD = "QaTest!234";
+/**
+ * Password is never shipped in source. Set app secret `QA_TESTER_PASSWORD`
+ * (Apps → App Secrets). Seed only creates/updates the login when that env is set.
+ */
 
 /** View-only registered owner (no interactive login needed). */
 export const QA_OTHER_EMAIL = "qa.other@vetra.test";

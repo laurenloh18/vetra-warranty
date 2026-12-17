@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import type { PGlite } from "@electric-sql/pglite";
@@ -21,7 +22,6 @@ import {
   QA_PADDLE_IDS,
   QA_TESTER_EMAIL,
   QA_TESTER_NAME,
-  QA_TESTER_PASSWORD,
   QA_UNAUTHORIZED_RETAILER_NAME,
   FACTORY_CSV_REPLACEMENT_IDS,
   RETIRED_FROM_FACTORY_CSV_IDS,
@@ -338,19 +338,53 @@ async function ensureUnauthorizedQaRetailer(query: SeedQuery): Promise<void> {
   );
 }
 
+/** QA tester login password — app secret only; never a shipped default. */
+function qaTesterPasswordFromEnv(): string | null {
+  const value = process.env.QA_TESTER_PASSWORD?.trim();
+  return value ? value : null;
+}
+
+/**
+ * Ensure the interactive QA customer exists.
+ * - With `QA_TESTER_PASSWORD` set: create or update that login.
+ * - Without it on hosted Postgres: scramble any existing fixture password so a
+ *   former shipped default cannot sign in; do not create a new login.
+ * - Without it locally (no DATABASE_URL): leave any existing row alone.
+ */
 async function ensureQaTesterAccount(query: SeedQuery): Promise<number | null> {
-  const passwordHash = await hashPassword(QA_TESTER_PASSWORD);
-  const rows = await query<{ id: number }>(
-    `insert into customer_users (email, password_hash, name, email_verified_at)
-     values ($1, $2, $3, now())
-     on conflict (email) do update
-       set password_hash = excluded.password_hash,
-           name = excluded.name,
-           email_verified_at = coalesce(customer_users.email_verified_at, now())
-     returning id`,
-    [QA_TESTER_EMAIL, passwordHash, QA_TESTER_NAME],
+  const password = qaTesterPasswordFromEnv();
+  const existing = await query<{ id: number }>(
+    `select id from customer_users where email = $1`,
+    [QA_TESTER_EMAIL],
   );
-  return rows[0]?.id ?? null;
+
+  if (password) {
+    const passwordHash = await hashPassword(password);
+    const rows = await query<{ id: number }>(
+      `insert into customer_users (email, password_hash, name, email_verified_at)
+       values ($1, $2, $3, now())
+       on conflict (email) do update
+         set password_hash = excluded.password_hash,
+             name = excluded.name,
+             email_verified_at = coalesce(customer_users.email_verified_at, now())
+       returning id`,
+      [QA_TESTER_EMAIL, passwordHash, QA_TESTER_NAME],
+    );
+    return rows[0]?.id ?? null;
+  }
+
+  if (existing[0] && process.env.DATABASE_URL) {
+    const scrambled = await hashPassword(randomBytes(32).toString("hex"));
+    await query(
+      `update customer_users
+       set password_hash = $2, name = $3
+       where id = $1`,
+      [existing[0].id, scrambled, QA_TESTER_NAME],
+    );
+    return existing[0].id;
+  }
+
+  return existing[0]?.id ?? null;
 }
 
 /**
