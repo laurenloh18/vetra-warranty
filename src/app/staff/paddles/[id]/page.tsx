@@ -257,6 +257,8 @@ export default async function StaffPaddlePage({ params }: Props) {
                   country: resolveCountry,
                   hasRegistration: Boolean(registration),
                   attemptedRetailerName: latestAttempt?.retailer_name ?? null,
+                  attemptReason: latestAttempt?.reason ?? null,
+                  registrationFlags: registration?.flags ?? null,
                 }}
               />
             ) : null}

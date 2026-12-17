@@ -10,6 +10,62 @@ export type StaffRetailerOption = {
   authorized: boolean;
 };
 
+/** Plain-English why this paddle is flagged (attempt reason + soft flags). */
+export function describeFlagReason(opts: {
+  attemptReason?: string | null;
+  attemptedRetailerName?: string | null;
+  registrationFlags?: string[] | null;
+}): string {
+  const parts: string[] = [];
+  const reason = (opts.attemptReason || "").trim();
+  const store = (opts.attemptedRetailerName || "").trim();
+
+  if (reason === "unauthorized_retailer") {
+    parts.push(
+      store
+        ? `Blocked: customer chose an unauthorized retailer (${store}).`
+        : "Blocked: customer chose an unauthorized retailer.",
+    );
+  } else if (reason === "duplicate_registration_attempt") {
+    parts.push(
+      store
+        ? `Blocked: someone tried to register a paddle that is already registered (via ${store}).`
+        : "Blocked: someone tried to register a paddle that is already registered.",
+    );
+  } else if (reason === "missing_ownership_verification") {
+    parts.push(
+      "Blocked: registration did not match the verified owner account for this paddle.",
+    );
+  } else if (reason) {
+    parts.push(`Flagged from attempt: ${reason.replace(/_/g, " ")}.`);
+  }
+
+  const flags = (opts.registrationFlags || []).filter(Boolean);
+  for (const flag of flags) {
+    if (flag === "unauthorized_retailer" && reason === "unauthorized_retailer") {
+      continue;
+    }
+    if (flag === "future_purchase_date") {
+      parts.push("Soft flag: purchase date is in the future.");
+    } else if (flag === "purchase_over_one_year_ago") {
+      parts.push("Soft flag: purchase date is more than one year ago.");
+    } else if (flag === "suspicious_date") {
+      parts.push("Soft flag: purchase date looks invalid.");
+    } else if (flag === "repeated_failed_attempts") {
+      parts.push("Soft flag: repeated failed registration attempts.");
+    } else if (flag === "duplicate_registration_attempt") {
+      parts.push("Soft flag: duplicate registration attempt.");
+    } else {
+      parts.push(`Soft flag: ${flag.replace(/_/g, " ")}.`);
+    }
+  }
+
+  if (parts.length === 0) {
+    return "Flagged for staff review.";
+  }
+  return parts.join(" ");
+}
+
 export function StaffFlagResolve({
   paddleId,
   initial,
@@ -26,6 +82,8 @@ export function StaffFlagResolve({
     hasRegistration: boolean;
     /** Retailer the customer picked on the blocked attempt (may be unauthorized). */
     attemptedRetailerName?: string | null;
+    attemptReason?: string | null;
+    registrationFlags?: string[] | null;
   };
   retailers: StaffRetailerOption[];
 }) {
@@ -46,6 +104,11 @@ export function StaffFlagResolve({
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const flagReason = describeFlagReason({
+    attemptReason: initial.attemptReason,
+    attemptedRetailerName: initial.attemptedRetailerName,
+    registrationFlags: initial.registrationFlags,
+  });
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -84,20 +147,23 @@ export function StaffFlagResolve({
       <h3 className="font-display text-xl">Edit &amp; approve</h3>
       <p className="text-sm text-muted">
         Update customer details if needed, pick an authorized retailer, then
-        approve. This clears the flag and registers the paddle. Unauthorized
-        stores are not listed here — that is why the paddle was flagged.
+        approve. Unauthorized stores stay out of the picker on purpose.
       </p>
-      {initial.attemptedRetailerName ? (
-        <div className="rounded-2xl border border-line bg-white/40 px-4 py-3 text-sm">
-          <p className="text-xs font-semibold uppercase tracking-wider text-muted">
-            Customer attempted retailer
-          </p>
-          <p className="mt-1 font-semibold">{initial.attemptedRetailerName}</p>
+      <div
+        className="rounded-2xl border border-danger/25 bg-danger/5 px-4 py-3 text-sm"
+        role="status"
+      >
+        <p className="text-xs font-semibold uppercase tracking-wider text-muted">
+          Why flagged
+        </p>
+        <p className="mt-1 font-semibold text-ink">{flagReason}</p>
+        {initial.attemptedRetailerName &&
+        initial.attemptReason !== "unauthorized_retailer" ? (
           <p className="mt-1 text-muted">
-            Read-only. Choose an authorized retailer below to approve.
+            Attempted retailer: {initial.attemptedRetailerName}
           </p>
-        </div>
-      ) : null}
+        ) : null}
+      </div>
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="field">
           <label htmlFor="staff-cust-name">Customer name</label>
