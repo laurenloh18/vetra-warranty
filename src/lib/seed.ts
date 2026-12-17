@@ -293,6 +293,10 @@ async function ensureQaTesterAccount(query: SeedQuery): Promise<number | null> {
   return rows[0]?.id ?? null;
 }
 
+/**
+ * Insert a QA paddle if missing. Never overwrite status / replaces / registrations
+ * on later seeds — Lauren’s interactive test progress must stick.
+ */
 async function ensureQaPaddleRow(
   query: SeedQuery,
   paddleId: string,
@@ -305,8 +309,6 @@ async function ensureQaPaddleRow(
      values ($1, $2, $3, $4, $5, $6, $7)
      on conflict (id) do update
        set batch_id = excluded.batch_id,
-           status = excluded.status,
-           replaces_paddle_id = excluded.replaces_paddle_id,
            product = excluded.product,
            colour = excluded.colour,
            core = excluded.core`,
@@ -320,6 +322,10 @@ async function ensureQaPaddleRow(
       variant.core,
     ],
   );
+}
+
+function qaResetInteractive(): boolean {
+  return process.env.QA_RESET_INTERACTIVE?.trim() === "1";
 }
 
 async function ensureOwnershipForTester(
@@ -360,33 +366,9 @@ async function ensureRegistration(
     "select id from registrations where paddle_id = $1",
     [opts.paddleId],
   );
-  if (existing[0]) {
-    await query(
-      `update registrations
-       set country = 'MY',
-           retailer_id = $2,
-           purchase_date = $3,
-           customer_name = $4,
-           customer_email = $5,
-           customer_user_id = $6,
-           warranty_starts_at = $7,
-           warranty_ends_at = $8,
-           email_verified_at = coalesce(email_verified_at, now()),
-           flags = array_remove(flags, 'pending_verification')
-       where paddle_id = $1`,
-      [
-        opts.paddleId,
-        opts.retailerId,
-        opts.purchaseDate,
-        opts.customerName,
-        opts.customerEmail,
-        opts.customerUserId,
-        opts.warrantyStarts,
-        opts.warrantyEnds,
-      ],
-    );
-    return;
-  }
+  // Preserve Lauren’s (or anyone’s) registration once it exists.
+  if (existing[0]) return;
+
   await query(
     `insert into registrations (
        paddle_id, country, retailer_id, purchase_date,
@@ -408,6 +390,10 @@ async function ensureRegistration(
       opts.warrantyStarts,
       opts.warrantyEnds,
     ],
+  );
+  await query(
+    `update paddles set status = $2 where id = $1`,
+    [opts.paddleId, opts.status ?? "registered"],
   );
 }
 
@@ -438,6 +424,11 @@ async function ensureOpenClaim(
 /**
  * Manual QA paddles covering customer + staff flows.
  * Lives in `batch-qa-manual` so factory inventory / CSV stay untouched.
+ *
+ * Idempotent: creates missing fixtures only. Never wipes Lauren’s interactive
+ * progress (register / claim / flag / staff link) on later page loads.
+ * Optional reset: set env `QA_RESET_INTERACTIVE=1` once and reopen a QA URL
+ * (then unset) — only for re-testing scenarios 1/3/4/9.
  */
 async function ensureQaManualPaddles(query: SeedQuery): Promise<void> {
   await query(
@@ -458,12 +449,21 @@ async function ensureQaManualPaddles(query: SeedQuery): Promise<void> {
   const retailerId = retailer[0].id;
 
   const testerId = await ensureQaTesterAccount(query);
+  const resetInteractive = qaResetInteractive();
 
   // 1) Unregistered — first-time register (ownership pre-authorized for QA tester).
   await ensureQaPaddleRow(query, QA_PADDLE.unregistered, "unregistered");
-  await query(`delete from registrations where paddle_id = $1`, [
-    QA_PADDLE.unregistered,
-  ]);
+  if (resetInteractive) {
+    await query(`delete from claims where paddle_id = $1`, [
+      QA_PADDLE.unregistered,
+    ]);
+    await query(`delete from registrations where paddle_id = $1`, [
+      QA_PADDLE.unregistered,
+    ]);
+    await query(`update paddles set status = 'unregistered', replaces_paddle_id = null where id = $1`, [
+      QA_PADDLE.unregistered,
+    ]);
+  }
   await ensureOwnershipForTester(query, QA_PADDLE.unregistered);
 
   // 2) Already registered — public NFC shows status; second register blocked.
@@ -478,16 +478,24 @@ async function ensureQaManualPaddles(query: SeedQuery): Promise<void> {
     warrantyEnds: "2027-04-01",
   });
 
-  // 3) Unauthorized retailer target — reset to unregistered so the scenario
-  // can be re-run after a prior blocked attempt flagged the paddle.
+  // 3) Unauthorized retailer target — create once; keep flagged/registered progress.
   await ensureQaPaddleRow(query, QA_PADDLE.unauthorizedTarget, "unregistered");
-  await query(`delete from registrations where paddle_id = $1`, [
-    QA_PADDLE.unauthorizedTarget,
-  ]);
-  await query(
-    `delete from registration_attempts where paddle_id = $1`,
-    [QA_PADDLE.unauthorizedTarget],
-  );
+  if (resetInteractive) {
+    await query(`delete from claims where paddle_id = $1`, [
+      QA_PADDLE.unauthorizedTarget,
+    ]);
+    await query(`delete from registrations where paddle_id = $1`, [
+      QA_PADDLE.unauthorizedTarget,
+    ]);
+    await query(
+      `delete from registration_attempts where paddle_id = $1`,
+      [QA_PADDLE.unauthorizedTarget],
+    );
+    await query(
+      `update paddles set status = 'unregistered', replaces_paddle_id = null where id = $1`,
+      [QA_PADDLE.unauthorizedTarget],
+    );
+  }
   await ensureOwnershipForTester(query, QA_PADDLE.unauthorizedTarget);
 
   // 4) Claim-ready registered paddle owned by QA tester.
@@ -501,7 +509,9 @@ async function ensureQaManualPaddles(query: SeedQuery): Promise<void> {
     warrantyStarts: "2026-11-01",
     warrantyEnds: "2027-05-01",
   });
-  await query(`delete from claims where paddle_id = $1`, [QA_PADDLE.claimReady]);
+  if (resetInteractive) {
+    await query(`delete from claims where paddle_id = $1`, [QA_PADDLE.claimReady]);
+  }
 
   // 5) Claim already filed — second claim blocked.
   await ensureRegistration(query, {
@@ -532,18 +542,28 @@ async function ensureQaManualPaddles(query: SeedQuery): Promise<void> {
     warrantyStarts: "2026-09-01",
     warrantyEnds: "2027-03-01",
   });
-  await ensureQaPaddleRow(
-    query,
-    QA_PADDLE.replacement,
-    "registered",
-    QA_PADDLE.originalCovered,
+  const replacementExists = await query<{ id: string }>(
+    "select id from paddles where id = $1",
+    [QA_PADDLE.replacement],
   );
-  await query(`delete from registrations where paddle_id = $1`, [
-    QA_PADDLE.replacement,
-  ]);
-  await query(`delete from ownership_codes where paddle_id = $1`, [
-    QA_PADDLE.replacement,
-  ]);
+  if (!replacementExists[0]) {
+    await ensureQaPaddleRow(
+      query,
+      QA_PADDLE.replacement,
+      "registered",
+      QA_PADDLE.originalCovered,
+    );
+  } else if (resetInteractive) {
+    await query(
+      `update paddles
+       set status = 'registered', replaces_paddle_id = $2
+       where id = $1`,
+      [QA_PADDLE.replacement, QA_PADDLE.originalCovered],
+    );
+    await query(`delete from registrations where paddle_id = $1`, [
+      QA_PADDLE.replacement,
+    ]);
+  }
 
   // 8) Expired coverage.
   await ensureRegistration(query, {
@@ -558,16 +578,16 @@ async function ensureQaManualPaddles(query: SeedQuery): Promise<void> {
   });
 
   // 9) Spare unregistered for staff “link replacement” practice.
-  // Reset link each seed so the spare stays available (use NB-2QAREPLACE for
-  // the already-linked demo instead).
-  await query(
-    `update paddles set replaces_paddle_id = null where id = $1`,
-    [QA_PADDLE.linkReady],
-  );
   await ensureQaPaddleRow(query, QA_PADDLE.linkReady, "unregistered");
-  await query(`delete from registrations where paddle_id = $1`, [
-    QA_PADDLE.linkReady,
-  ]);
+  if (resetInteractive) {
+    await query(
+      `update paddles set replaces_paddle_id = null, status = 'unregistered' where id = $1`,
+      [QA_PADDLE.linkReady],
+    );
+    await query(`delete from registrations where paddle_id = $1`, [
+      QA_PADDLE.linkReady,
+    ]);
+  }
 }
 
 export async function ensureSeeded(): Promise<void> {

@@ -55,7 +55,7 @@ Project Nebula factory batch: **1000 Grey (MPP, `NB-1…`) + 1000 Blue (EPP, `NB
 
 Sample / preview IDs (`SAMPLEMYA` / `SAMPLEMYB` / `MEXBBF2F`, plus retired `EXPIRED01` / `ORIGCOV01` / `REPLACE01`) are **not** in the supplier CSV and are **not** re-seeded into the factory batch. Fresh random replacements live in `batch-2026-01` (see Project store `docs/factory-nebula-2000-nfc-urls.csv`).
 
-Manual QA paddles live in batch `batch-qa-manual` (not factory inventory / not counted on the staff REGISTERED card). IDs use a readable `…QA…` body, e.g. `NB-1QAUNREGGY`. See the project checklist `docs/dummy-paddle-qa-checklist.md` for scenarios and expected results.
+Manual QA paddles live in batch `batch-qa-manual` (not factory inventory / not counted on the staff REGISTERED card). IDs use a readable `…QA…` body, e.g. `NB-1QAUNREGGY`. Seed creates missing QA fixtures only and **does not wipe** interactive register/claim/flag progress on later loads. To reset interactive QA paddles for a re-test, set `QA_RESET_INTERACTIVE=1` once, open a QA URL, then remove the flag. See the project checklist `docs/dummy-paddle-qa-checklist.md`.
 
 Example: `http://127.0.0.1:3000/warranty/NB-1QAUNREGGY`
 

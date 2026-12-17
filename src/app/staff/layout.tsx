@@ -18,6 +18,7 @@ export default async function StaffLayout({
           <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3">
             <nav className="flex flex-wrap gap-4 text-sm font-semibold">
               <Link href="/staff">Dashboard</Link>
+              <Link href="/staff/registrations">Registrations</Link>
               <Link href="/staff/claims">Claims</Link>
               <Link href="/staff/factory">Factory export</Link>
               <Link href="/">Public site</Link>

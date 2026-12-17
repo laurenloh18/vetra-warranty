@@ -68,6 +68,13 @@ export default async function StaffDashboardPage() {
           </div>
         </div>
 
+        <p className="mt-4 text-sm text-muted">
+          Recent registrations (including QA):{" "}
+          <Link href="/staff/registrations" className="font-semibold underline">
+            View registrations →
+          </Link>
+        </p>
+
         <section className="mt-10">
           <div className="flex items-end justify-between gap-4">
             <h2 className="font-display text-3xl">Flagged paddles</h2>
