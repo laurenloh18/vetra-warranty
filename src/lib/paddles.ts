@@ -302,9 +302,20 @@ export async function registerPaddle(
   return { ok: true, registration: registration!, flags: softFlags };
 }
 
-/** Undo a pending registration when verification email could not be sent. */
+/**
+ * Undo a *pending* registration when verification email could not be sent.
+ * Hard guard: only deletes if the row still has `pending_verification`.
+ * Completed customer warranties are never removed here (staff revoke does not
+ * delete registration rows either).
+ */
 export async function abortPendingRegistration(paddleId: string): Promise<void> {
   const id = paddleId.toUpperCase();
+  const reg = await getRegistration(id);
+  if (!reg) return;
+  const flags = reg.flags || [];
+  if (!flags.includes("pending_verification")) {
+    return;
+  }
   await sql(`delete from ownership_codes where paddle_id = $1`, [id]);
   await sql(`delete from registrations where paddle_id = $1`, [id]);
   await sql(`update paddles set status = 'unregistered' where id = $1`, [id]);
@@ -699,6 +710,45 @@ export async function listClaims(status?: string): Promise<ClaimListRow[]> {
      left join paddles rp on rp.replaces_paddle_id = c.paddle_id
      order by c.created_at desc
      limit 100`,
+  );
+}
+
+export type RegistrationListRow = {
+  paddle_id: string;
+  paddle_status: string;
+  batch_id: string;
+  batch_label: string | null;
+  customer_name: string;
+  customer_email: string;
+  purchase_date: string | Date;
+  registered_at: string | Date;
+  warranty_starts_at: string | Date;
+  warranty_ends_at: string | Date;
+  flags: string[] | null;
+};
+
+/** Recent warranty registrations across factory + QA batches. */
+export async function listRegistrations(
+  limit = 100,
+): Promise<RegistrationListRow[]> {
+  return sql<RegistrationListRow>(
+    `select r.paddle_id,
+            p.status as paddle_status,
+            p.batch_id,
+            b.label as batch_label,
+            r.customer_name,
+            r.customer_email,
+            r.purchase_date,
+            r.created_at as registered_at,
+            r.warranty_starts_at,
+            r.warranty_ends_at,
+            r.flags
+     from registrations r
+     join paddles p on p.id = r.paddle_id
+     left join paddle_batches b on b.id = p.batch_id
+     order by r.created_at desc
+     limit $1`,
+    [limit],
   );
 }
 
