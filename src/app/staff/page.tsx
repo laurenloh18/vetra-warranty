@@ -4,6 +4,7 @@ import { SiteFooter } from "@/components/SiteFooter";
 import { StaffSearch } from "@/components/StaffSearch";
 import { getStaffSession } from "@/lib/auth";
 import { batchStats, listFlaggedPaddles, listClaims } from "@/lib/paddles";
+import { formatDisplayDateTime } from "@/lib/warranty";
 
 export const dynamic = "force-dynamic";
 
@@ -89,12 +90,13 @@ export default async function StaffDashboardPage() {
                   <th className="px-4 py-3">Paddle</th>
                   <th className="px-4 py-3">Customer</th>
                   <th className="px-4 py-3">Reason</th>
+                  <th className="px-4 py-3">Submitted</th>
                 </tr>
               </thead>
               <tbody>
                 {flagged.length === 0 ? (
                   <tr>
-                    <td className="px-4 py-6 text-muted" colSpan={3}>
+                    <td className="px-4 py-6 text-muted" colSpan={4}>
                       No flagged paddles.
                     </td>
                   </tr>
@@ -135,6 +137,9 @@ export default async function StaffDashboardPage() {
                         {(row.flags ?? []).join(", ") ||
                           row.attempt_reason?.replace(/_/g, " ") ||
                           "—"}
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        {formatDisplayDateTime(row.submitted_at)}
                       </td>
                     </tr>
                   ))

@@ -92,6 +92,24 @@ export function formatDisplayDate(value: string | Date | null | undefined): stri
   return format(d, "d MMM yyyy");
 }
 
+/** Staff timestamps: date + hour:minute (no seconds), Malaysia time. */
+export function formatDisplayDateTime(
+  value: string | Date | null | undefined,
+): string {
+  if (!value) return "—";
+  const d = typeof value === "string" ? new Date(value) : value;
+  if (Number.isNaN(d.getTime())) return "—";
+  return new Intl.DateTimeFormat("en-MY", {
+    timeZone: "Asia/Kuala_Lumpur",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).format(d);
+}
+
 export function isWarrantyActive(
   endsAt: string | Date | null | undefined,
   status: string,

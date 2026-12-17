@@ -4,7 +4,7 @@ import { SiteFooter } from "@/components/SiteFooter";
 import { getStaffSession } from "@/lib/auth";
 import { listRegistrations } from "@/lib/paddles";
 import { QA_BATCH_ID } from "@/lib/types";
-import { formatDisplayDate } from "@/lib/warranty";
+import { formatDisplayDate, formatDisplayDateTime } from "@/lib/warranty";
 
 export const dynamic = "force-dynamic";
 
@@ -74,8 +74,8 @@ export default async function StaffRegistrationsPage() {
                     <td className="px-4 py-3">
                       {formatDisplayDate(row.purchase_date)}
                     </td>
-                    <td className="px-4 py-3">
-                      {formatDisplayDate(row.registered_at)}
+                    <td className="px-4 py-3 whitespace-nowrap">
+                      {formatDisplayDateTime(row.registered_at)}
                     </td>
                     <td className="px-4 py-3">
                       {row.paddle_status}
