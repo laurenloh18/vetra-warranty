@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { SiteFooter } from "@/components/SiteFooter";
 import { StaffPaddleActions } from "@/components/StaffActions";
+import { StaffFlagResolve } from "@/components/StaffFlagResolve";
 import { StaffSearch } from "@/components/StaffSearch";
 import { getStaffSession } from "@/lib/auth";
 import {
@@ -10,11 +11,18 @@ import {
   getRegistration,
   getReplacementForOriginal,
   listRegistrationAttempts,
+  listRetailersByCountry,
   searchPaddles,
 } from "@/lib/paddles";
 import { paddleProductLabel } from "@/lib/product";
 import { countryDisplayName } from "@/lib/types";
 import { formatDisplayDate, isWarrantyActive } from "@/lib/warranty";
+
+function toDateInputValue(value: string | Date | null | undefined): string {
+  if (!value) return "";
+  if (typeof value === "string") return value.slice(0, 10);
+  return value.toISOString().slice(0, 10);
+}
 
 export const dynamic = "force-dynamic";
 
@@ -69,6 +77,10 @@ export default async function StaffPaddlePage({ params }: Props) {
     getReplacementForOriginal(paddle.id),
     listRegistrationAttempts(paddle.id),
   ]);
+  const latestAttempt = attempts[0] ?? null;
+  const resolveCountry =
+    registration?.country || latestAttempt?.country || "MY";
+  const retailers = await listRetailersByCountry(resolveCountry);
   const active =
     registration &&
     isWarrantyActive(registration.warranty_ends_at, paddle.status);
@@ -157,6 +169,12 @@ export default async function StaffPaddlePage({ params }: Props) {
                   </dd>
                 </div>
                 <div>
+                  <dt className="text-muted">Phone</dt>
+                  <dd className="font-semibold">
+                    {registration.customer_phone || "—"}
+                  </dd>
+                </div>
+                <div>
                   <dt className="text-muted">Purchase channel</dt>
                   <dd className="font-semibold">
                     {countryDisplayName(registration.country)} ·{" "}
@@ -209,6 +227,38 @@ export default async function StaffPaddlePage({ params }: Props) {
             <div className="mt-6">
               <StaffPaddleActions paddleId={paddle.id} status={paddle.status} />
             </div>
+            {paddle.status === "flagged" ? (
+              <StaffFlagResolve
+                paddleId={paddle.id}
+                retailers={retailers.map((r) => ({
+                  id: r.id,
+                  name: r.name,
+                  city: r.city,
+                  authorized: r.authorized,
+                }))}
+                initial={{
+                  customerName:
+                    registration?.customer_name ||
+                    latestAttempt?.customer_name ||
+                    "",
+                  customerEmail:
+                    registration?.customer_email ||
+                    latestAttempt?.customer_email ||
+                    "",
+                  customerPhone:
+                    registration?.customer_phone ||
+                    latestAttempt?.customer_phone ||
+                    "",
+                  purchaseDate: toDateInputValue(
+                    registration?.purchase_date ||
+                      latestAttempt?.purchase_date,
+                  ),
+                  retailerId: registration?.retailer_id ?? null,
+                  country: resolveCountry,
+                  hasRegistration: Boolean(registration),
+                }}
+              />
+            ) : null}
           </section>
 
           {attempts.length > 0 ? (
@@ -229,6 +279,7 @@ export default async function StaffPaddlePage({ params }: Props) {
                     <p className="mt-1">
                       {a.customer_name || "—"}
                       {a.customer_email ? ` · ${a.customer_email}` : ""}
+                      {a.customer_phone ? ` · ${a.customer_phone}` : ""}
                     </p>
                     <p className="text-muted">
                       {a.retailer_name || "—"}

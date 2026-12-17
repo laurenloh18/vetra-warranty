@@ -67,6 +67,10 @@ export function RegisterForm({
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
+    if (!customerPhone.trim()) {
+      setError("Phone number is required.");
+      return;
+    }
     if (!receipt) {
       setError("Please upload a purchase receipt.");
       return;
@@ -187,13 +191,14 @@ export function RegisterForm({
           />
         </div>
         <div className="field">
-          <label htmlFor="phone">Phone (optional)</label>
+          <label htmlFor="phone">Phone</label>
           <input
             id="phone"
             type="tel"
             value={customerPhone}
             onChange={(e) => setCustomerPhone(e.target.value)}
             autoComplete="tel"
+            required
           />
         </div>
       </div>

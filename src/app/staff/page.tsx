@@ -121,6 +121,11 @@ export default async function StaffDashboardPage() {
                               ? " · "
                               : null}
                             {row.customer_email ?? ""}
+                            {row.customer_phone ? (
+                              <div className="text-xs text-muted">
+                                {row.customer_phone}
+                              </div>
+                            ) : null}
                           </>
                         ) : (
                           "—"
