@@ -11,9 +11,6 @@ import {
   variantFromPaddleId,
 } from "./product";
 import {
-  DEMO_BLUE_PADDLE_ID,
-  DEMO_GREY_PADDLE_ID,
-  DEMO_PADDLE_IDS,
   FIRST_BATCH_ID,
   FIRST_BATCH_SIZE,
   QA_BATCH_ID,
@@ -26,7 +23,8 @@ import {
   QA_TESTER_NAME,
   QA_TESTER_PASSWORD,
   QA_UNAUTHORIZED_RETAILER_NAME,
-  RETIRED_DEMO_PADDLE_IDS,
+  FACTORY_CSV_REPLACEMENT_IDS,
+  RETIRED_FROM_FACTORY_CSV_IDS,
 } from "./types";
 
 const GREY_BATCH_COUNT = 1000;
@@ -102,6 +100,9 @@ type SeedQuery = <T = Record<string, unknown>>(
  * Idempotent top-up: never deletes existing paddles, demos, or registrations.
  * If a prior boot created the batch row but timed out mid-insert, later boots
  * finish the missing IDs instead of skipping forever.
+ *
+ * Counts toward 1000/1000 use **factory batch only** (QA must not mask gaps).
+ * Global NB-1/NB-2 IDs still block collisions when generating new IDs.
  */
 async function ensureFactoryBatchTopUp(query: SeedQuery): Promise<void> {
   await query(
@@ -114,30 +115,32 @@ async function ensureFactoryBatchTopUp(query: SeedQuery): Promise<void> {
     ],
   );
 
-  // Load all Nebula colour IDs (any batch) so generated IDs never collide on PK.
-  const existing = await query<{ id: string }>(
+  const existingAny = await query<{ id: string }>(
     `select id from paddles where id like 'NB-1%' or id like 'NB-2%'`,
   );
-  const alreadyPresent = new Set(existing.map((row) => row.id));
+  const alreadyPresent = new Set(existingAny.map((row) => row.id));
 
+  const factoryExisting = await query<{ id: string }>(
+    `select id from paddles
+     where batch_id = $1 and (id like 'NB-1%' or id like 'NB-2%')`,
+    [FIRST_BATCH_ID],
+  );
   const greyIds = new Set<string>(
-    [...alreadyPresent].filter((id) => id.startsWith("NB-1")),
+    factoryExisting.map((row) => row.id).filter((id) => id.startsWith("NB-1")),
   );
   const blueIds = new Set<string>(
-    [...alreadyPresent].filter((id) => id.startsWith("NB-2")),
+    factoryExisting.map((row) => row.id).filter((id) => id.startsWith("NB-2")),
   );
 
-  // Preview demos count toward the 1000-per-colour totals (same as original seed).
-  for (const id of DEMO_PADDLE_IDS) {
-    if (id.startsWith("NB-1")) greyIds.add(id);
-    if (id.startsWith("NB-2")) blueIds.add(id);
-  }
-
   while (greyIds.size < GREY_BATCH_COUNT) {
-    greyIds.add(createPaddleId("grey"));
+    const id = createPaddleId("grey");
+    if (alreadyPresent.has(id) || greyIds.has(id)) continue;
+    greyIds.add(id);
   }
   while (blueIds.size < BLUE_BATCH_COUNT) {
-    blueIds.add(createPaddleId("blue"));
+    const id = createPaddleId("blue");
+    if (alreadyPresent.has(id) || blueIds.has(id)) continue;
+    blueIds.add(id);
   }
 
   const rows: Array<{
@@ -193,9 +196,9 @@ async function ensureFactoryBatchTopUp(query: SeedQuery): Promise<void> {
   }
 }
 
-/** Drop retired registered demos + related rows only (never factory inventory). */
-async function removeRetiredDemoPaddles(query: SeedQuery): Promise<void> {
-  const ids = [...RETIRED_DEMO_PADDLE_IDS];
+/** Keep retired CSV IDs out of the DB — never re-create them. */
+async function removeRetiredFromFactoryCsv(query: SeedQuery): Promise<void> {
+  const ids = [...RETIRED_FROM_FACTORY_CSV_IDS];
   if (ids.length === 0) return;
 
   await query(
@@ -220,6 +223,44 @@ async function removeRetiredDemoPaddles(query: SeedQuery): Promise<void> {
     [ids],
   );
   await query(`delete from paddles where id = any($1::text[])`, [ids]);
+}
+
+/**
+ * Insert the three known Blue/EPP replacements for retired CSV rows.
+ * Exact IDs only — runs before top-up so live does not invent different ones.
+ */
+async function ensureFactoryCsvReplacementIds(query: SeedQuery): Promise<void> {
+  await query(
+    `insert into paddle_batches (id, label, size) values ($1, $2, $3)
+     on conflict (id) do nothing`,
+    [
+      FIRST_BATCH_ID,
+      "Project Nebula — 1000 Grey (MPP) + 1000 Blue (EPP)",
+      FIRST_BATCH_SIZE,
+    ],
+  );
+
+  for (const id of FACTORY_CSV_REPLACEMENT_IDS) {
+    const variant = variantFromPaddleId(id) ?? BLUE_VARIANT;
+    await query(
+      `insert into paddles (id, batch_id, product, colour, core, status, replaces_paddle_id)
+       values ($1, $2, $3, $4, $5, 'unregistered', null)
+       on conflict (id) do update
+         set batch_id = excluded.batch_id,
+             product = excluded.product,
+             colour = excluded.colour,
+             core = excluded.core,
+             status = 'unregistered',
+             replaces_paddle_id = null`,
+      [
+        id,
+        FIRST_BATCH_ID,
+        NEBULA_PRODUCT,
+        variant.colour,
+        variant.core,
+      ],
+    );
+  }
 }
 
 async function ensureUnauthorizedQaRetailer(query: SeedQuery): Promise<void> {
@@ -555,51 +596,12 @@ export async function ensureSeeded(): Promise<void> {
     }
   }
 
+  // Exact CSV replacements first — then top-up — then keep retired samples out.
+  await ensureFactoryCsvReplacementIds(query);
   await ensureFactoryBatchTopUp(query);
-
-  // Always ensure stable preview demo IDs exist with correct Nebula catalogue fields.
-  for (const id of DEMO_PADDLE_IDS) {
-    const variant = variantFromPaddleId(id) ?? BLUE_VARIANT;
-    await query(
-      `insert into paddles (id, batch_id, product, colour, core)
-       values ($1, $2, $3, $4, $5)
-       on conflict (id) do update
-         set product = excluded.product,
-             colour = excluded.colour,
-             core = excluded.core`,
-      [
-        id,
-        FIRST_BATCH_ID,
-        NEBULA_PRODUCT,
-        variant.colour,
-        variant.core,
-      ],
-    );
-  }
-
   await ensureNebulaProductBackfill(query);
-
-  // Seed demo ownership pre-authorizations so customers can register the
-  // Project Nebula sample paddles without opening registration to anyone
-  // who knows a paddle ID.
-  const demoOwnerEmail = "demo.owner@vetra.test";
-  const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
-  for (const paddleId of [DEMO_GREY_PADDLE_ID, DEMO_BLUE_PADDLE_ID]) {
-    await query(
-      `delete from ownership_codes
-       where paddle_id = $1
-         and purpose = 'email_verify'
-         and email = $2`,
-      [paddleId, demoOwnerEmail],
-    );
-    await query(
-      `insert into ownership_codes (paddle_id, purpose, code_hash, email, expires_at)
-       values ($1, 'email_verify', 'seeded_demo', $2, $3)`,
-      [paddleId, demoOwnerEmail, expiresAt.toISOString()],
-    );
-  }
-
-  await removeRetiredDemoPaddles(query);
+  await removeRetiredFromFactoryCsv(query);
+  // QA fixtures only — never re-insert SAMPLE* / MEXBB into the factory batch.
   await ensureQaManualPaddles(query);
 }
 
@@ -638,21 +640,6 @@ async function ensureNebulaProductBackfill(
     [NEBULA_PRODUCT, BLUE_VARIANT.colour, BLUE_VARIANT.core],
   );
 
-  // Ensure preferred Grey + Blue demos are present for Try Live.
-  for (const [id, variant] of [
-    [DEMO_GREY_PADDLE_ID, GREY_VARIANT],
-    [DEMO_BLUE_PADDLE_ID, BLUE_VARIANT],
-  ] as const) {
-    await query(
-      `insert into paddles (id, batch_id, product, colour, core)
-       values ($1, $2, $3, $4, $5)
-       on conflict (id) do update
-         set product = excluded.product,
-             colour = excluded.colour,
-             core = excluded.core`,
-      [id, FIRST_BATCH_ID, NEBULA_PRODUCT, variant.colour, variant.core],
-    );
-  }
 }
 
 async function getRawQuery(): Promise<

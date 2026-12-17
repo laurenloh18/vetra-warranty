@@ -53,14 +53,7 @@ In production, set the same bootstrap vars (or insert staff in the database) plu
 
 Project Nebula factory batch: **1000 Grey (MPP, `NB-1…`) + 1000 Blue (EPP, `NB-2…`)**.
 
-Stable preview IDs always seeded into the factory batch (even if the random batch already exists):
-
-- `NB-12SAMPLEMYA` — Grey / MPP Nova Core (preferred unregistered preview)
-- `NB-22SAMPLEMYA` — Blue / EPP Nova Core (unregistered preview)
-- `NB-12SAMPLEMYB` / `NB-22SAMPLEMYB` / `NB-22MEXBBF2F`
-- Legacy `VP-22SAMPLEMYA` / `VP-22SAMPLEMYB` / `VP-22MEXBBF2F` still resolve
-
-Retired registered demos (`NB-22EXPIRED01`, `NB-22ORIGCOV01`, `NB-22REPLACE01`) are **deleted on seed** and are no longer created.
+Sample / preview IDs (`SAMPLEMYA` / `SAMPLEMYB` / `MEXBBF2F`, plus retired `EXPIRED01` / `ORIGCOV01` / `REPLACE01`) are **not** in the supplier CSV and are **not** re-seeded into the factory batch. Fresh random replacements live in `batch-2026-01` (see Project store `docs/factory-nebula-2000-nfc-urls.csv`).
 
 Manual QA paddles live in batch `batch-qa-manual` (not factory inventory / not counted on the staff REGISTERED card). IDs use a readable `…QA…` body, e.g. `NB-1QAUNREGGY`. See the project checklist `docs/dummy-paddle-qa-checklist.md` for scenarios and expected results.
 

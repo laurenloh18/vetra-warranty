@@ -481,9 +481,11 @@ export async function factoryCsvRows(batchId?: string): Promise<
         colour: string | null;
         core: string | null;
       }>(
+        // Grey (NB-1…) then Blue (NB-2…), sorted by paddle_id within colour —
+        // matches Lauren’s supplier CSV layout.
         `select id, product, colour, core from paddles
          where batch_id = $1 and id like 'NB-%'
-         order by colour nulls last, id`,
+         order by id`,
         [batchId],
       )
     : await sql<{
@@ -494,7 +496,7 @@ export async function factoryCsvRows(batchId?: string): Promise<
       }>(
         `select id, product, colour, core from paddles
          where id like 'NB-%'
-         order by colour nulls last, id`,
+         order by id`,
       );
   return rows.map((r) => ({
     id: r.id,

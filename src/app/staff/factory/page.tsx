@@ -65,8 +65,8 @@ export default async function StaffFactoryPage() {
             <p className="mt-2">
               Example:{" "}
               <code className="text-ink break-all">
-                NB-12SAMPLEMYA,Project Nebula,Grey,MPP Nova Core,
-                {PUBLIC_WARRANTY_BASE}/NB-12SAMPLEMYA
+                NB-1MZT5VS673,Project Nebula,Grey,MPP Nova Core,
+                {PUBLIC_WARRANTY_BASE}/NB-1MZT5VS673
               </code>
             </p>
           </div>
