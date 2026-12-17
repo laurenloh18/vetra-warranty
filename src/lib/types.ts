@@ -112,9 +112,19 @@ export const FIRST_BATCH_SIZE = 2000;
 export const FIRST_BATCH_ID = "batch-2026-01";
 
 /**
+ * Separate batch for manual QA paddles — not factory inventory and not counted
+ * on the staff dashboard REGISTERED card (that card uses the first batch only).
+ */
+export const QA_BATCH_ID = "batch-qa-manual";
+export const QA_BATCH_LABEL = "Manual QA paddles (not factory inventory)";
+
+/**
  * Stable demo / preview paddle IDs always present after seed.
  * Nebula Grey = `NB-1…` (MPP); Nebula Blue = `NB-2…` (EPP).
  * Legacy VP- IDs still resolve.
+ *
+ * Retired registered demos (NB-22EXPIRED01 / ORIGCOV01 / REPLACE01) are removed
+ * on seed — see `RETIRED_DEMO_PADDLE_IDS`.
  */
 export const DEMO_PADDLE_IDS = [
   "NB-12SAMPLEMYA",
@@ -122,9 +132,6 @@ export const DEMO_PADDLE_IDS = [
   "NB-12SAMPLEMYB",
   "NB-22SAMPLEMYB",
   "NB-22MEXBBF2F",
-  "NB-22EXPIRED01",
-  "NB-22ORIGCOV01",
-  "NB-22REPLACE01",
   "VP-22SAMPLEMYA",
   "VP-22SAMPLEMYB",
   "VP-22MEXBBF2F",
@@ -139,11 +146,55 @@ export const DEMO_BLUE_PADDLE_ID = "NB-22SAMPLEMYA";
 /** @deprecated Prefer DEMO_GREY_PADDLE_ID / DEMO_BLUE_PADDLE_ID. */
 export const DEMO_PADDLE_ID = DEMO_GREY_PADDLE_ID;
 
-/** Registered paddle with an expired warranty window (demo). */
-export const DEMO_EXPIRED_PADDLE_ID = "NB-22EXPIRED01";
+/**
+ * Former registered demo IDs — deleted on every seed so they stop inflating
+ * REGISTERED / people counts. Not re-created.
+ */
+export const RETIRED_DEMO_PADDLE_IDS = [
+  "NB-22EXPIRED01",
+  "NB-22ORIGCOV01",
+  "NB-22REPLACE01",
+] as const;
 
-/** Original paddle whose coverage a replacement inherits (demo). */
-export const DEMO_ORIGINAL_COVERED_PADDLE_ID = "NB-22ORIGCOV01";
+/**
+ * Manual QA paddle IDs (readable `…QA…` bodies; outside random factory ranges).
+ * Seeded into `QA_BATCH_ID` only.
+ */
+export const QA_PADDLE = {
+  /** Unregistered — first-time register happy path. */
+  unregistered: "NB-1QAUNREGGY",
+  /** Already registered — second person / re-scan must not re-register. */
+  alreadyRegistered: "NB-1QAREGDONE",
+  /** Unregistered — pick unauthorized retailer to test block + staff flag. */
+  unauthorizedTarget: "NB-2QAUNAUTHX",
+  /** Registered, active, no claim yet — claim success path. */
+  claimReady: "NB-1QACLAIMOK",
+  /** Registered with an existing claim — second claim blocked. */
+  claimDone: "NB-2QACLAIMDN",
+  /** Original paddle with active coverage (replacement inherits this). */
+  originalCovered: "NB-1QAORIGCOV",
+  /** Staff-linked replacement — NFC must not open new registration. */
+  replacement: "NB-2QAREPLACE",
+  /** Registered with an expired warranty window. */
+  expired: "NB-2QAEXPIRED",
+  /** Unregistered spare for staff “link replacement” practice. */
+  linkReady: "NB-2QALINKRDY",
+} as const;
 
-/** Replacement paddle covered under the original warranty (demo). */
-export const DEMO_REPLACEMENT_PADDLE_ID = "NB-22REPLACE01";
+export const QA_PADDLE_IDS = Object.values(QA_PADDLE);
+
+/** Known-invalid ID for 404 / not-found checks (never seeded). */
+export const QA_UNKNOWN_PADDLE_ID = "NB-1ZZNOTREAL";
+
+/** Seeded MY customer account for interactive QA (register + claim). */
+export const QA_TESTER_EMAIL = "qa.tester@vetra.test";
+export const QA_TESTER_NAME = "QA Tester";
+/** Fixture password only — documented in the QA checklist. */
+export const QA_TESTER_PASSWORD = "QaTest!234";
+
+/** View-only registered owner (no interactive login needed). */
+export const QA_OTHER_EMAIL = "qa.other@vetra.test";
+export const QA_OTHER_NAME = "QA Other Owner";
+
+/** Unauthorized retailer used for the blocked-registration QA path. */
+export const QA_UNAUTHORIZED_RETAILER_NAME = "QA Unauthorized Store";

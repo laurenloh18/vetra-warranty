@@ -12,13 +12,21 @@ import {
 } from "./product";
 import {
   DEMO_BLUE_PADDLE_ID,
-  DEMO_EXPIRED_PADDLE_ID,
   DEMO_GREY_PADDLE_ID,
-  DEMO_ORIGINAL_COVERED_PADDLE_ID,
   DEMO_PADDLE_IDS,
-  DEMO_REPLACEMENT_PADDLE_ID,
   FIRST_BATCH_ID,
   FIRST_BATCH_SIZE,
+  QA_BATCH_ID,
+  QA_BATCH_LABEL,
+  QA_OTHER_EMAIL,
+  QA_OTHER_NAME,
+  QA_PADDLE,
+  QA_PADDLE_IDS,
+  QA_TESTER_EMAIL,
+  QA_TESTER_NAME,
+  QA_TESTER_PASSWORD,
+  QA_UNAUTHORIZED_RETAILER_NAME,
+  RETIRED_DEMO_PADDLE_IDS,
 } from "./types";
 
 const GREY_BATCH_COUNT = 1000;
@@ -119,7 +127,7 @@ async function ensureFactoryBatchTopUp(query: SeedQuery): Promise<void> {
     [...alreadyPresent].filter((id) => id.startsWith("NB-2")),
   );
 
-  // Demos count toward the 1000-per-colour totals (same as the original seed).
+  // Preview demos count toward the 1000-per-colour totals (same as original seed).
   for (const id of DEMO_PADDLE_IDS) {
     if (id.startsWith("NB-1")) greyIds.add(id);
     if (id.startsWith("NB-2")) blueIds.add(id);
@@ -185,6 +193,342 @@ async function ensureFactoryBatchTopUp(query: SeedQuery): Promise<void> {
   }
 }
 
+/** Drop retired registered demos + related rows only (never factory inventory). */
+async function removeRetiredDemoPaddles(query: SeedQuery): Promise<void> {
+  const ids = [...RETIRED_DEMO_PADDLE_IDS];
+  if (ids.length === 0) return;
+
+  await query(
+    `update paddles set replaces_paddle_id = null
+     where replaces_paddle_id = any($1::text[]) or id = any($1::text[])`,
+    [ids],
+  );
+  await query(`delete from claims where paddle_id = any($1::text[])`, [ids]);
+  await query(`delete from registrations where paddle_id = any($1::text[])`, [
+    ids,
+  ]);
+  await query(
+    `delete from registration_attempts where paddle_id = any($1::text[])`,
+    [ids],
+  );
+  await query(
+    `delete from ownership_codes where paddle_id = any($1::text[])`,
+    [ids],
+  );
+  await query(
+    `delete from paddle_events where paddle_id = any($1::text[])`,
+    [ids],
+  );
+  await query(`delete from paddles where id = any($1::text[])`, [ids]);
+}
+
+async function ensureUnauthorizedQaRetailer(query: SeedQuery): Promise<void> {
+  await query(
+    `insert into retailers (name, country, city, authorized, notes)
+     values ($1, 'MY', 'QA only', false, $2)
+     on conflict (name, country) do update
+       set authorized = false,
+           city = excluded.city,
+           notes = excluded.notes`,
+    [
+      QA_UNAUTHORIZED_RETAILER_NAME,
+      "Seeded for manual QA — selecting this retailer must block registration and flag for staff.",
+    ],
+  );
+}
+
+async function ensureQaTesterAccount(query: SeedQuery): Promise<number | null> {
+  const passwordHash = await hashPassword(QA_TESTER_PASSWORD);
+  const rows = await query<{ id: number }>(
+    `insert into customer_users (email, password_hash, name, email_verified_at)
+     values ($1, $2, $3, now())
+     on conflict (email) do update
+       set password_hash = excluded.password_hash,
+           name = excluded.name,
+           email_verified_at = coalesce(customer_users.email_verified_at, now())
+     returning id`,
+    [QA_TESTER_EMAIL, passwordHash, QA_TESTER_NAME],
+  );
+  return rows[0]?.id ?? null;
+}
+
+async function ensureQaPaddleRow(
+  query: SeedQuery,
+  paddleId: string,
+  status: string,
+  replacesPaddleId: string | null = null,
+): Promise<void> {
+  const variant = variantFromPaddleId(paddleId) ?? BLUE_VARIANT;
+  await query(
+    `insert into paddles (id, batch_id, status, replaces_paddle_id, product, colour, core)
+     values ($1, $2, $3, $4, $5, $6, $7)
+     on conflict (id) do update
+       set batch_id = excluded.batch_id,
+           status = excluded.status,
+           replaces_paddle_id = excluded.replaces_paddle_id,
+           product = excluded.product,
+           colour = excluded.colour,
+           core = excluded.core`,
+    [
+      paddleId,
+      QA_BATCH_ID,
+      status,
+      replacesPaddleId,
+      NEBULA_PRODUCT,
+      variant.colour,
+      variant.core,
+    ],
+  );
+}
+
+async function ensureOwnershipForTester(
+  query: SeedQuery,
+  paddleId: string,
+): Promise<void> {
+  const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
+  await query(
+    `delete from ownership_codes
+     where paddle_id = $1
+       and purpose = 'email_verify'
+       and email = $2`,
+    [paddleId, QA_TESTER_EMAIL],
+  );
+  await query(
+    `insert into ownership_codes (paddle_id, purpose, code_hash, email, expires_at)
+     values ($1, 'email_verify', 'seeded_qa', $2, $3)`,
+    [paddleId, QA_TESTER_EMAIL, expiresAt.toISOString()],
+  );
+}
+
+async function ensureRegistration(
+  query: SeedQuery,
+  opts: {
+    paddleId: string;
+    retailerId: number;
+    customerUserId: number | null;
+    customerName: string;
+    customerEmail: string;
+    purchaseDate: string;
+    warrantyStarts: string;
+    warrantyEnds: string;
+    status?: string;
+  },
+): Promise<void> {
+  await ensureQaPaddleRow(query, opts.paddleId, opts.status ?? "registered");
+  const existing = await query<{ id: number }>(
+    "select id from registrations where paddle_id = $1",
+    [opts.paddleId],
+  );
+  if (existing[0]) {
+    await query(
+      `update registrations
+       set country = 'MY',
+           retailer_id = $2,
+           purchase_date = $3,
+           customer_name = $4,
+           customer_email = $5,
+           customer_user_id = $6,
+           warranty_starts_at = $7,
+           warranty_ends_at = $8,
+           email_verified_at = coalesce(email_verified_at, now()),
+           flags = array_remove(flags, 'pending_verification')
+       where paddle_id = $1`,
+      [
+        opts.paddleId,
+        opts.retailerId,
+        opts.purchaseDate,
+        opts.customerName,
+        opts.customerEmail,
+        opts.customerUserId,
+        opts.warrantyStarts,
+        opts.warrantyEnds,
+      ],
+    );
+    return;
+  }
+  await query(
+    `insert into registrations (
+       paddle_id, country, retailer_id, purchase_date,
+       customer_name, customer_email, customer_user_id, customer_phone,
+       warranty_starts_at, warranty_ends_at, flags, email_verified_at
+     ) values (
+       $1, 'MY', $2, $3,
+       $4, $5, $6, null,
+       $7, $8, '{}', now()
+     )
+     on conflict (paddle_id) do nothing`,
+    [
+      opts.paddleId,
+      opts.retailerId,
+      opts.purchaseDate,
+      opts.customerName,
+      opts.customerEmail,
+      opts.customerUserId,
+      opts.warrantyStarts,
+      opts.warrantyEnds,
+    ],
+  );
+}
+
+async function ensureOpenClaim(
+  query: SeedQuery,
+  paddleId: string,
+  customerName: string,
+  customerEmail: string,
+): Promise<void> {
+  const existing = await query<{ id: number }>(
+    "select id from claims where paddle_id = $1 limit 1",
+    [paddleId],
+  );
+  if (existing[0]) return;
+  await query(
+    `insert into claims (
+       paddle_id, customer_name, customer_email, description, status
+     ) values ($1, $2, $3, $4, 'open')`,
+    [
+      paddleId,
+      customerName,
+      customerEmail,
+      "QA seeded claim — expected one-claim-per-paddle block on a second submit.",
+    ],
+  );
+}
+
+/**
+ * Manual QA paddles covering customer + staff flows.
+ * Lives in `batch-qa-manual` so factory inventory / CSV stay untouched.
+ */
+async function ensureQaManualPaddles(query: SeedQuery): Promise<void> {
+  await query(
+    `insert into paddle_batches (id, label, size) values ($1, $2, $3)
+     on conflict (id) do update set label = excluded.label, size = excluded.size`,
+    [QA_BATCH_ID, QA_BATCH_LABEL, QA_PADDLE_IDS.length],
+  );
+
+  await ensureUnauthorizedQaRetailer(query);
+
+  const retailer = await query<{ id: number }>(
+    `select id from retailers
+     where country = 'MY' and authorized = true
+     order by id asc
+     limit 1`,
+  );
+  if (!retailer[0]) return;
+  const retailerId = retailer[0].id;
+
+  const testerId = await ensureQaTesterAccount(query);
+
+  // 1) Unregistered — first-time register (ownership pre-authorized for QA tester).
+  await ensureQaPaddleRow(query, QA_PADDLE.unregistered, "unregistered");
+  await query(`delete from registrations where paddle_id = $1`, [
+    QA_PADDLE.unregistered,
+  ]);
+  await ensureOwnershipForTester(query, QA_PADDLE.unregistered);
+
+  // 2) Already registered — public NFC shows status; second register blocked.
+  await ensureRegistration(query, {
+    paddleId: QA_PADDLE.alreadyRegistered,
+    retailerId,
+    customerUserId: null,
+    customerName: QA_OTHER_NAME,
+    customerEmail: QA_OTHER_EMAIL,
+    purchaseDate: "2026-10-01",
+    warrantyStarts: "2026-10-01",
+    warrantyEnds: "2027-04-01",
+  });
+
+  // 3) Unauthorized retailer target — reset to unregistered so the scenario
+  // can be re-run after a prior blocked attempt flagged the paddle.
+  await ensureQaPaddleRow(query, QA_PADDLE.unauthorizedTarget, "unregistered");
+  await query(`delete from registrations where paddle_id = $1`, [
+    QA_PADDLE.unauthorizedTarget,
+  ]);
+  await query(
+    `delete from registration_attempts where paddle_id = $1`,
+    [QA_PADDLE.unauthorizedTarget],
+  );
+  await ensureOwnershipForTester(query, QA_PADDLE.unauthorizedTarget);
+
+  // 4) Claim-ready registered paddle owned by QA tester.
+  await ensureRegistration(query, {
+    paddleId: QA_PADDLE.claimReady,
+    retailerId,
+    customerUserId: testerId,
+    customerName: QA_TESTER_NAME,
+    customerEmail: QA_TESTER_EMAIL,
+    purchaseDate: "2026-11-01",
+    warrantyStarts: "2026-11-01",
+    warrantyEnds: "2027-05-01",
+  });
+  await query(`delete from claims where paddle_id = $1`, [QA_PADDLE.claimReady]);
+
+  // 5) Claim already filed — second claim blocked.
+  await ensureRegistration(query, {
+    paddleId: QA_PADDLE.claimDone,
+    retailerId,
+    customerUserId: testerId,
+    customerName: QA_TESTER_NAME,
+    customerEmail: QA_TESTER_EMAIL,
+    purchaseDate: "2026-10-15",
+    warrantyStarts: "2026-10-15",
+    warrantyEnds: "2027-04-15",
+  });
+  await ensureOpenClaim(
+    query,
+    QA_PADDLE.claimDone,
+    QA_TESTER_NAME,
+    QA_TESTER_EMAIL,
+  );
+
+  // 6–7) Original + staff-linked replacement (no registration on replacement).
+  await ensureRegistration(query, {
+    paddleId: QA_PADDLE.originalCovered,
+    retailerId,
+    customerUserId: testerId,
+    customerName: QA_TESTER_NAME,
+    customerEmail: QA_TESTER_EMAIL,
+    purchaseDate: "2026-09-01",
+    warrantyStarts: "2026-09-01",
+    warrantyEnds: "2027-03-01",
+  });
+  await ensureQaPaddleRow(
+    query,
+    QA_PADDLE.replacement,
+    "registered",
+    QA_PADDLE.originalCovered,
+  );
+  await query(`delete from registrations where paddle_id = $1`, [
+    QA_PADDLE.replacement,
+  ]);
+  await query(`delete from ownership_codes where paddle_id = $1`, [
+    QA_PADDLE.replacement,
+  ]);
+
+  // 8) Expired coverage.
+  await ensureRegistration(query, {
+    paddleId: QA_PADDLE.expired,
+    retailerId,
+    customerUserId: null,
+    customerName: "QA Expired Owner",
+    customerEmail: "qa.expired@vetra.test",
+    purchaseDate: "2024-01-15",
+    warrantyStarts: "2024-01-15",
+    warrantyEnds: "2024-07-15",
+  });
+
+  // 9) Spare unregistered for staff “link replacement” practice.
+  // Reset link each seed so the spare stays available (use NB-2QAREPLACE for
+  // the already-linked demo instead).
+  await query(
+    `update paddles set replaces_paddle_id = null where id = $1`,
+    [QA_PADDLE.linkReady],
+  );
+  await ensureQaPaddleRow(query, QA_PADDLE.linkReady, "unregistered");
+  await query(`delete from registrations where paddle_id = $1`, [
+    QA_PADDLE.linkReady,
+  ]);
+}
+
 export async function ensureSeeded(): Promise<void> {
   const query = await getRawQuery();
 
@@ -213,7 +557,7 @@ export async function ensureSeeded(): Promise<void> {
 
   await ensureFactoryBatchTopUp(query);
 
-  // Always ensure stable demo IDs exist with correct Nebula catalogue fields.
+  // Always ensure stable preview demo IDs exist with correct Nebula catalogue fields.
   for (const id of DEMO_PADDLE_IDS) {
     const variant = variantFromPaddleId(id) ?? BLUE_VARIANT;
     await query(
@@ -255,8 +599,8 @@ export async function ensureSeeded(): Promise<void> {
     );
   }
 
-  await ensureExpiredWarrantyDemo(query);
-  await ensureReplacementWarrantyDemo(query);
+  await removeRetiredDemoPaddles(query);
+  await ensureQaManualPaddles(query);
 }
 
 /** Backfill product/colour/core on paddles seeded before Nebula columns existed. */
@@ -309,136 +653,6 @@ async function ensureNebulaProductBackfill(
       [id, FIRST_BATCH_ID, NEBULA_PRODUCT, variant.colour, variant.core],
     );
   }
-}
-
-async function ensureExpiredWarrantyDemo(
-  query: <T = Record<string, unknown>>(
-    text: string,
-    params?: unknown[],
-  ) => Promise<T[]>,
-): Promise<void> {
-  const existing = await query<{ id: number }>(
-    "select id from registrations where paddle_id = $1",
-    [DEMO_EXPIRED_PADDLE_ID],
-  );
-  if (existing[0]) {
-    await query(`update paddles set status = 'registered' where id = $1`, [
-      DEMO_EXPIRED_PADDLE_ID,
-    ]);
-    await query(
-      `update registrations
-       set warranty_starts_at = '2024-01-15',
-           warranty_ends_at = '2024-07-15',
-           purchase_date = '2024-01-15',
-           email_verified_at = coalesce(email_verified_at, now()),
-           flags = array_remove(flags, 'pending_verification')
-       where paddle_id = $1`,
-      [DEMO_EXPIRED_PADDLE_ID],
-    );
-    return;
-  }
-
-  const retailer = await query<{ id: number }>(
-    `select id from retailers
-     where country = 'MY' and authorized = true
-     order by id asc
-     limit 1`,
-  );
-  if (!retailer[0]) return;
-
-  await query(
-    `insert into paddles (id, batch_id, status)
-     values ($1, $2, 'registered')
-     on conflict (id) do update set status = 'registered'`,
-    [DEMO_EXPIRED_PADDLE_ID, FIRST_BATCH_ID],
-  );
-
-  await query(
-    `insert into registrations (
-       paddle_id, country, retailer_id, purchase_date,
-       customer_name, customer_email, customer_phone,
-       warranty_starts_at, warranty_ends_at, flags, email_verified_at
-     ) values (
-       $1, 'MY', $2, '2024-01-15',
-       'Demo Expired Owner', 'expired.demo@vetra.test', null,
-       '2024-01-15', '2024-07-15', '{}', now()
-     )
-     on conflict (paddle_id) do nothing`,
-    [DEMO_EXPIRED_PADDLE_ID, retailer[0].id],
-  );
-}
-
-async function ensureReplacementWarrantyDemo(
-  query: <T = Record<string, unknown>>(
-    text: string,
-    params?: unknown[],
-  ) => Promise<T[]>,
-): Promise<void> {
-  const retailer = await query<{ id: number }>(
-    `select id from retailers
-     where country = 'MY' and authorized = true
-     order by id asc
-     limit 1`,
-  );
-  if (!retailer[0]) return;
-
-  // Original paddle with an active warranty window (purchased ~3 months before "today").
-  await query(
-    `insert into paddles (id, batch_id, status)
-     values ($1, $2, 'registered')
-     on conflict (id) do update set status = 'registered', replaces_paddle_id = null`,
-    [DEMO_ORIGINAL_COVERED_PADDLE_ID, FIRST_BATCH_ID],
-  );
-
-  const originalReg = await query<{ id: number }>(
-    "select id from registrations where paddle_id = $1",
-    [DEMO_ORIGINAL_COVERED_PADDLE_ID],
-  );
-  if (!originalReg[0]) {
-    await query(
-      `insert into registrations (
-         paddle_id, country, retailer_id, purchase_date,
-         customer_name, customer_email, customer_phone,
-         warranty_starts_at, warranty_ends_at, flags, email_verified_at
-       ) values (
-         $1, 'MY', $2, '2026-09-01',
-         'Demo Replacement Owner', 'replace.demo@vetra.test', null,
-         '2026-09-01', '2027-03-01', '{}', now()
-       )
-       on conflict (paddle_id) do nothing`,
-      [DEMO_ORIGINAL_COVERED_PADDLE_ID, retailer[0].id],
-    );
-  } else {
-    await query(
-      `update registrations
-       set warranty_starts_at = '2026-09-01',
-           warranty_ends_at = '2027-03-01',
-           purchase_date = '2026-09-01',
-           email_verified_at = coalesce(email_verified_at, now()),
-           flags = array_remove(flags, 'pending_verification')
-       where paddle_id = $1`,
-      [DEMO_ORIGINAL_COVERED_PADDLE_ID],
-    );
-  }
-
-  // Replacement inherits coverage from the original — no separate registration.
-  await query(
-    `insert into paddles (id, batch_id, status, replaces_paddle_id)
-     values ($1, $2, 'registered', $3)
-     on conflict (id) do update
-       set status = 'registered',
-           replaces_paddle_id = excluded.replaces_paddle_id`,
-    [
-      DEMO_REPLACEMENT_PADDLE_ID,
-      FIRST_BATCH_ID,
-      DEMO_ORIGINAL_COVERED_PADDLE_ID,
-    ],
-  );
-
-  // Ensure no stray registration was created on the replacement ID.
-  await query(`delete from registrations where paddle_id = $1`, [
-    DEMO_REPLACEMENT_PADDLE_ID,
-  ]);
 }
 
 async function getRawQuery(): Promise<

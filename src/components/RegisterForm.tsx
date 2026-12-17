@@ -72,7 +72,7 @@ export function RegisterForm({
       return;
     }
     if (!retailerId) {
-      setError("Please select an authorized retailer.");
+      setError("Please select a retailer.");
       return;
     }
     const purchaseDateIso = parsePurchaseDateInput(purchaseDate);
@@ -130,7 +130,7 @@ export function RegisterForm({
       </div>
       <div className="grid gap-5 md:grid-cols-2">
         <div className="field">
-          <label htmlFor="retailer">Authorized retailer</label>
+          <label htmlFor="retailer">Retailer</label>
           <select
             id="retailer"
             value={retailerId}
@@ -146,7 +146,7 @@ export function RegisterForm({
                   : "Select retailer"}
             </option>
             {retailers.map((r) => (
-              <option key={r.id} value={r.id} disabled={!r.authorized}>
+              <option key={r.id} value={r.id}>
                 {r.name}
                 {r.city ? ` — ${r.city}` : ""}
                 {!r.authorized ? " (not authorized)" : ""}
@@ -157,7 +157,12 @@ export function RegisterForm({
             <p className="text-sm text-warn">
               No authorized retailers for Malaysia yet. Contact Vetra.
             </p>
-          ) : null}
+          ) : (
+            <p className="text-sm text-muted">
+              Unauthorized retailers are blocked on submit and flagged for
+              staff.
+            </p>
+          )}
         </div>
         <div className="field">
           <label htmlFor="purchaseDate">Purchase date</label>
