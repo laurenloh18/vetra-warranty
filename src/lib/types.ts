@@ -119,14 +119,31 @@ export const QA_BATCH_ID = "batch-qa-manual";
 export const QA_BATCH_LABEL = "Manual QA paddles (not factory inventory)";
 
 /**
- * Stable demo / preview paddle IDs always present after seed.
- * Nebula Grey = `NB-1…` (MPP); Nebula Blue = `NB-2…` (EPP).
- * Legacy VP- IDs still resolve.
- *
  * Never delete or rewrite factory-batch paddle IDs without Lauren’s explicit OK.
  * Production NFC list: Project store `docs/factory-nebula-2000-nfc-urls.csv`.
+ *
+ * Former stable preview / sample IDs are retired from the supplier CSV and must
+ * not be re-inserted into `batch-2026-01`. QA uses `batch-qa-manual` instead.
  */
-export const DEMO_PADDLE_IDS = [
+export const DEMO_PADDLE_IDS = [] as const;
+
+/** @deprecated Sample demos removed from factory — use QA paddles. */
+export const DEMO_GREY_PADDLE_ID = "NB-12SAMPLEMYA";
+
+/** @deprecated Sample demos removed from factory — use QA paddles. */
+export const DEMO_BLUE_PADDLE_ID = "NB-22SAMPLEMYA";
+
+/** @deprecated Prefer QA paddles / factory CSV IDs. */
+export const DEMO_PADDLE_ID = DEMO_GREY_PADDLE_ID;
+
+/**
+ * Removed from Lauren’s supplier CSV — do not re-create in the factory batch.
+ * Seed deletes these if present.
+ */
+export const RETIRED_FROM_FACTORY_CSV_IDS = [
+  "NB-22EXPIRED01",
+  "NB-22ORIGCOV01",
+  "NB-22REPLACE01",
   "NB-12SAMPLEMYA",
   "NB-22SAMPLEMYA",
   "NB-12SAMPLEMYB",
@@ -137,33 +154,21 @@ export const DEMO_PADDLE_IDS = [
   "VP-22MEXBBF2F",
 ] as const;
 
-/** Preferred Grey (MPP) demo for Lauren / Try Live. */
-export const DEMO_GREY_PADDLE_ID = "NB-12SAMPLEMYA";
-
-/** Preferred Blue (EPP) demo for Lauren / Try Live. */
-export const DEMO_BLUE_PADDLE_ID = "NB-22SAMPLEMYA";
-
-/** @deprecated Prefer DEMO_GREY_PADDLE_ID / DEMO_BLUE_PADDLE_ID. */
-export const DEMO_PADDLE_ID = DEMO_GREY_PADDLE_ID;
-
 /**
- * Removed from Lauren’s supplier CSV — do not re-create. Seed deletes these
- * if present so they cannot return as factory or demo rows.
- */
-export const RETIRED_FROM_FACTORY_CSV_IDS = [
-  "NB-22EXPIRED01",
-  "NB-22ORIGCOV01",
-  "NB-22REPLACE01",
-] as const;
-
-/**
- * Fresh Blue / EPP factory replacements for the three retired CSV rows.
- * Seed inserts these as unregistered paddles in `batch-2026-01` only.
+ * Exact factory replacements for retired CSV rows (seed inserts into
+ * `batch-2026-01` as unregistered only — before top-up).
  */
 export const FACTORY_CSV_REPLACEMENT_IDS = [
+  // Replaced EXPIRED01 / ORIGCOV01 / REPLACE01 (Blue / EPP)
   "NB-2CVZ7HAS3A",
   "NB-27XD7FS4DS",
   "NB-2CEU96FCYR",
+  // Replaced SAMPLEMYA / SAMPLEMYB / MEXBBF2F
+  "NB-1MZT5VS673",
+  "NB-19AXNUPVN8",
+  "NB-29PVUTZP4W",
+  "NB-2869JY3TCE",
+  "NB-2SYYW2KM4S",
 ] as const;
 
 /**

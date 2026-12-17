@@ -11,9 +11,6 @@ import {
   variantFromPaddleId,
 } from "./product";
 import {
-  DEMO_BLUE_PADDLE_ID,
-  DEMO_GREY_PADDLE_ID,
-  DEMO_PADDLE_IDS,
   FIRST_BATCH_ID,
   FIRST_BATCH_SIZE,
   QA_BATCH_ID,
@@ -135,12 +132,6 @@ async function ensureFactoryBatchTopUp(query: SeedQuery): Promise<void> {
     factoryExisting.map((row) => row.id).filter((id) => id.startsWith("NB-2")),
   );
 
-  // Preview demos count toward the 1000-per-colour totals (same as original seed).
-  for (const id of DEMO_PADDLE_IDS) {
-    if (id.startsWith("NB-1")) greyIds.add(id);
-    if (id.startsWith("NB-2")) blueIds.add(id);
-  }
-
   while (greyIds.size < GREY_BATCH_COUNT) {
     const id = createPaddleId("grey");
     if (alreadyPresent.has(id) || greyIds.has(id)) continue;
@@ -250,6 +241,7 @@ async function ensureFactoryCsvReplacementIds(query: SeedQuery): Promise<void> {
   );
 
   for (const id of FACTORY_CSV_REPLACEMENT_IDS) {
+    const variant = variantFromPaddleId(id) ?? BLUE_VARIANT;
     await query(
       `insert into paddles (id, batch_id, product, colour, core, status, replaces_paddle_id)
        values ($1, $2, $3, $4, $5, 'unregistered', null)
@@ -264,8 +256,8 @@ async function ensureFactoryCsvReplacementIds(query: SeedQuery): Promise<void> {
         id,
         FIRST_BATCH_ID,
         NEBULA_PRODUCT,
-        BLUE_VARIANT.colour,
-        BLUE_VARIANT.core,
+        variant.colour,
+        variant.core,
       ],
     );
   }
@@ -604,53 +596,12 @@ export async function ensureSeeded(): Promise<void> {
     }
   }
 
-  // Exact CSV replacements first — then top-up — then keep retired IDs out.
+  // Exact CSV replacements first — then top-up — then keep retired samples out.
   await ensureFactoryCsvReplacementIds(query);
   await ensureFactoryBatchTopUp(query);
-
-  // Always ensure stable preview demo IDs exist with correct Nebula catalogue fields.
-  for (const id of DEMO_PADDLE_IDS) {
-    const variant = variantFromPaddleId(id) ?? BLUE_VARIANT;
-    await query(
-      `insert into paddles (id, batch_id, product, colour, core)
-       values ($1, $2, $3, $4, $5)
-       on conflict (id) do update
-         set product = excluded.product,
-             colour = excluded.colour,
-             core = excluded.core`,
-      [
-        id,
-        FIRST_BATCH_ID,
-        NEBULA_PRODUCT,
-        variant.colour,
-        variant.core,
-      ],
-    );
-  }
-
   await ensureNebulaProductBackfill(query);
-
-  // Seed demo ownership pre-authorizations so customers can register the
-  // Project Nebula sample paddles without opening registration to anyone
-  // who knows a paddle ID.
-  const demoOwnerEmail = "demo.owner@vetra.test";
-  const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
-  for (const paddleId of [DEMO_GREY_PADDLE_ID, DEMO_BLUE_PADDLE_ID]) {
-    await query(
-      `delete from ownership_codes
-       where paddle_id = $1
-         and purpose = 'email_verify'
-         and email = $2`,
-      [paddleId, demoOwnerEmail],
-    );
-    await query(
-      `insert into ownership_codes (paddle_id, purpose, code_hash, email, expires_at)
-       values ($1, 'email_verify', 'seeded_demo', $2, $3)`,
-      [paddleId, demoOwnerEmail, expiresAt.toISOString()],
-    );
-  }
-
   await removeRetiredFromFactoryCsv(query);
+  // QA fixtures only — never re-insert SAMPLE* / MEXBB into the factory batch.
   await ensureQaManualPaddles(query);
 }
 
@@ -689,21 +640,6 @@ async function ensureNebulaProductBackfill(
     [NEBULA_PRODUCT, BLUE_VARIANT.colour, BLUE_VARIANT.core],
   );
 
-  // Ensure preferred Grey + Blue demos are present for Try Live.
-  for (const [id, variant] of [
-    [DEMO_GREY_PADDLE_ID, GREY_VARIANT],
-    [DEMO_BLUE_PADDLE_ID, BLUE_VARIANT],
-  ] as const) {
-    await query(
-      `insert into paddles (id, batch_id, product, colour, core)
-       values ($1, $2, $3, $4, $5)
-       on conflict (id) do update
-         set product = excluded.product,
-             colour = excluded.colour,
-             core = excluded.core`,
-      [id, FIRST_BATCH_ID, NEBULA_PRODUCT, variant.colour, variant.core],
-    );
-  }
 }
 
 async function getRawQuery(): Promise<
