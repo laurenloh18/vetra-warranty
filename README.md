@@ -49,18 +49,22 @@ env -u DATABASE_URL npm run dev
 
 In production, set the same bootstrap vars (or insert staff in the database) plus a strong `STAFF_SESSION_SECRET`. Production refuses to start staff sessions if `STAFF_SESSION_SECRET` is missing.
 
-## Demo paddle IDs
+## Demo + QA paddle IDs
 
 Project Nebula factory batch: **1000 Grey (MPP, `NB-1…`) + 1000 Blue (EPP, `NB-2…`)**.
 
-Stable IDs always seeded (even if the random factory batch already exists):
+Stable preview IDs always seeded into the factory batch (even if the random batch already exists):
 
 - `NB-12SAMPLEMYA` — Grey / MPP Nova Core (preferred unregistered preview)
 - `NB-22SAMPLEMYA` — Blue / EPP Nova Core (unregistered preview)
 - `NB-12SAMPLEMYB` / `NB-22SAMPLEMYB` / `NB-22MEXBBF2F`
 - Legacy `VP-22SAMPLEMYA` / `VP-22SAMPLEMYB` / `VP-22MEXBBF2F` still resolve
 
-Example: `http://127.0.0.1:3000/warranty/NB-12SAMPLEMYA`
+Retired registered demos (`NB-22EXPIRED01`, `NB-22ORIGCOV01`, `NB-22REPLACE01`) are **deleted on seed** and are no longer created.
+
+Manual QA paddles live in batch `batch-qa-manual` (not factory inventory / not counted on the staff REGISTERED card). IDs use a readable `…QA…` body, e.g. `NB-1QAUNREGGY`. See the project checklist `docs/dummy-paddle-qa-checklist.md` for scenarios and expected results.
+
+Example: `http://127.0.0.1:3000/warranty/NB-1QAUNREGGY`
 
 Other factory IDs are random per environment and will 404 if copied from an old DB.
 

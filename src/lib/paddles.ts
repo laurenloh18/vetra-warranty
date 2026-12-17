@@ -530,6 +530,7 @@ export async function batchStats() {
               select count(distinct lower(r.customer_email))::int
               from registrations r
               where r.email_verified_at is not null
+                and lower(r.customer_email) not like '%@vetra.test'
             ) as registered_customers,
             count(*) filter (where p.status = 'flagged')::int as flagged,
             count(*) filter (where p.status = 'revoked')::int as revoked
