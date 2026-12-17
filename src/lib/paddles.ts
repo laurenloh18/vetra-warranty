@@ -302,9 +302,20 @@ export async function registerPaddle(
   return { ok: true, registration: registration!, flags: softFlags };
 }
 
-/** Undo a pending registration when verification email could not be sent. */
+/**
+ * Undo a *pending* registration when verification email could not be sent.
+ * Hard guard: only deletes if the row still has `pending_verification`.
+ * Completed customer warranties are never removed here (staff revoke does not
+ * delete registration rows either).
+ */
 export async function abortPendingRegistration(paddleId: string): Promise<void> {
   const id = paddleId.toUpperCase();
+  const reg = await getRegistration(id);
+  if (!reg) return;
+  const flags = reg.flags || [];
+  if (!flags.includes("pending_verification")) {
+    return;
+  }
   await sql(`delete from ownership_codes where paddle_id = $1`, [id]);
   await sql(`delete from registrations where paddle_id = $1`, [id]);
   await sql(`update paddles set status = 'unregistered' where id = $1`, [id]);

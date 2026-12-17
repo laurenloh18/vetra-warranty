@@ -26,6 +26,7 @@ import {
   FACTORY_CSV_REPLACEMENT_IDS,
   RETIRED_FROM_FACTORY_CSV_IDS,
 } from "./types";
+import { assertSeedMayDeleteRegistration } from "./registration-guards";
 
 const GREY_BATCH_COUNT = 1000;
 const BLUE_BATCH_COUNT = 1000;
@@ -196,33 +197,92 @@ async function ensureFactoryBatchTopUp(query: SeedQuery): Promise<void> {
   }
 }
 
-/** Keep retired CSV IDs out of the DB — never re-create them. */
+/**
+ * Keep retired SAMPLE/EXPIRED CSV IDs out of the DB.
+ * Never deletes a real customer registration (non-@vetra.test). Never touches
+ * production factory paddles that are not on the retired allow-list.
+ */
 async function removeRetiredFromFactoryCsv(query: SeedQuery): Promise<void> {
   const ids = [...RETIRED_FROM_FACTORY_CSV_IDS];
   if (ids.length === 0) return;
 
+  const removable: string[] = [];
+  for (const id of ids) {
+    const paddle = await query<{ batch_id: string }>(
+      `select batch_id from paddles where id = $1`,
+      [id],
+    );
+    const reg = await query<{ customer_email: string }>(
+      `select customer_email from registrations where paddle_id = $1`,
+      [id],
+    );
+    const gate = assertSeedMayDeleteRegistration({
+      reason: "retired_fixture",
+      paddleId: id,
+      batchId: paddle[0]?.batch_id ?? null,
+      customerEmail: reg[0]?.customer_email ?? null,
+      qaResetInteractive: false,
+    });
+    if (!gate.ok) {
+      console.warn(`[seed] skip retired removal for ${id}: ${gate.why}`);
+      continue;
+    }
+    removable.push(id);
+  }
+
+  if (removable.length === 0) return;
+
   await query(
     `update paddles set replaces_paddle_id = null
      where replaces_paddle_id = any($1::text[]) or id = any($1::text[])`,
-    [ids],
+    [removable],
   );
-  await query(`delete from claims where paddle_id = any($1::text[])`, [ids]);
+  await query(`delete from claims where paddle_id = any($1::text[])`, [
+    removable,
+  ]);
   await query(`delete from registrations where paddle_id = any($1::text[])`, [
-    ids,
+    removable,
   ]);
   await query(
     `delete from registration_attempts where paddle_id = any($1::text[])`,
-    [ids],
+    [removable],
   );
   await query(
     `delete from ownership_codes where paddle_id = any($1::text[])`,
-    [ids],
+    [removable],
   );
   await query(
     `delete from paddle_events where paddle_id = any($1::text[])`,
-    [ids],
+    [removable],
   );
-  await query(`delete from paddles where id = any($1::text[])`, [ids]);
+  await query(`delete from paddles where id = any($1::text[])`, [removable]);
+}
+
+/** QA-only registration delete — guarded; never factory. */
+async function seedDeleteQaRegistration(
+  query: SeedQuery,
+  paddleId: string,
+): Promise<void> {
+  const paddle = await query<{ batch_id: string }>(
+    `select batch_id from paddles where id = $1`,
+    [paddleId],
+  );
+  const reg = await query<{ customer_email: string }>(
+    `select customer_email from registrations where paddle_id = $1`,
+    [paddleId],
+  );
+  const gate = assertSeedMayDeleteRegistration({
+    reason: "qa_reset",
+    paddleId,
+    batchId: paddle[0]?.batch_id ?? QA_BATCH_ID,
+    customerEmail: reg[0]?.customer_email ?? null,
+    qaResetInteractive: qaResetInteractive(),
+  });
+  if (!gate.ok) {
+    console.warn(`[seed] skip QA registration delete for ${paddleId}: ${gate.why}`);
+    return;
+  }
+  await query(`delete from registrations where paddle_id = $1`, [paddleId]);
 }
 
 /**
@@ -457,9 +517,7 @@ async function ensureQaManualPaddles(query: SeedQuery): Promise<void> {
     await query(`delete from claims where paddle_id = $1`, [
       QA_PADDLE.unregistered,
     ]);
-    await query(`delete from registrations where paddle_id = $1`, [
-      QA_PADDLE.unregistered,
-    ]);
+    await seedDeleteQaRegistration(query, QA_PADDLE.unregistered);
     await query(`update paddles set status = 'unregistered', replaces_paddle_id = null where id = $1`, [
       QA_PADDLE.unregistered,
     ]);
@@ -484,9 +542,7 @@ async function ensureQaManualPaddles(query: SeedQuery): Promise<void> {
     await query(`delete from claims where paddle_id = $1`, [
       QA_PADDLE.unauthorizedTarget,
     ]);
-    await query(`delete from registrations where paddle_id = $1`, [
-      QA_PADDLE.unauthorizedTarget,
-    ]);
+    await seedDeleteQaRegistration(query, QA_PADDLE.unauthorizedTarget);
     await query(
       `delete from registration_attempts where paddle_id = $1`,
       [QA_PADDLE.unauthorizedTarget],
@@ -560,9 +616,7 @@ async function ensureQaManualPaddles(query: SeedQuery): Promise<void> {
        where id = $1`,
       [QA_PADDLE.replacement, QA_PADDLE.originalCovered],
     );
-    await query(`delete from registrations where paddle_id = $1`, [
-      QA_PADDLE.replacement,
-    ]);
+    await seedDeleteQaRegistration(query, QA_PADDLE.replacement);
   }
 
   // 8) Expired coverage.
@@ -584,9 +638,7 @@ async function ensureQaManualPaddles(query: SeedQuery): Promise<void> {
       `update paddles set replaces_paddle_id = null, status = 'unregistered' where id = $1`,
       [QA_PADDLE.linkReady],
     );
-    await query(`delete from registrations where paddle_id = $1`, [
-      QA_PADDLE.linkReady,
-    ]);
+    await seedDeleteQaRegistration(query, QA_PADDLE.linkReady);
   }
 }
 
