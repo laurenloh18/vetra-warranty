@@ -140,7 +140,7 @@ export async function registerPaddle(
     return {
       ok: false,
       error:
-        "This retailer is not on Vetra’s authorized list. Registration is blocked. Our team has been notified.",
+        "This retailer is not on Vetra's authorized list, and registration has been blocked. Our team has been notified and will be in contact with you.",
       blocked: true,
       flags,
     };
@@ -415,6 +415,7 @@ export async function listFlaggedPaddles(): Promise<
     customer_email: string | null;
     customer_phone: string | null;
     attempt_reason: string | null;
+    submitted_at: string | Date | null;
     created_at: string | Date;
   }>
 > {
@@ -426,18 +427,19 @@ export async function listFlaggedPaddles(): Promise<
             coalesce(r.customer_email, a.customer_email) as customer_email,
             coalesce(r.customer_phone, a.customer_phone) as customer_phone,
             a.reason as attempt_reason,
+            coalesce(a.created_at, r.created_at) as submitted_at,
             p.created_at
      from paddles p
      left join registrations r on r.paddle_id = p.id
      left join lateral (
-       select customer_name, customer_email, customer_phone, reason
+       select customer_name, customer_email, customer_phone, reason, created_at
        from registration_attempts
        where paddle_id = p.id
        order by created_at desc
        limit 1
      ) a on true
      where p.status = 'flagged'
-     order by p.created_at desc
+     order by coalesce(a.created_at, r.created_at, p.created_at) desc
      limit 100`,
   );
 }

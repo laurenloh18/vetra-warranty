@@ -16,7 +16,11 @@ import {
 } from "@/lib/paddles";
 import { paddleProductLabel } from "@/lib/product";
 import { countryDisplayName } from "@/lib/types";
-import { formatDisplayDate, isWarrantyActive } from "@/lib/warranty";
+import {
+  formatDisplayDate,
+  formatDisplayDateTime,
+  isWarrantyActive,
+} from "@/lib/warranty";
 
 function toDateInputValue(value: string | Date | null | undefined): string {
   if (!value) return "";
@@ -289,7 +293,9 @@ export default async function StaffPaddlePage({ params }: Props) {
                       {a.purchase_date
                         ? ` · purchase ${formatDisplayDate(a.purchase_date)}`
                         : ""}
-                      {` · ${formatDisplayDate(a.created_at)}`}
+                    </p>
+                    <p className="mt-1 text-muted">
+                      Submitted {formatDisplayDateTime(a.created_at)}
                     </p>
                     {a.receipt_filename ? (
                       <p className="mt-2">
@@ -321,6 +327,9 @@ export default async function StaffPaddlePage({ params }: Props) {
                     <p className="text-muted">
                       {String(ev.detail ?? "")}
                       {ev.staff_email ? ` · ${String(ev.staff_email)}` : ""}
+                    </p>
+                    <p className="mt-1 text-xs text-muted">
+                      Logged {formatDisplayDateTime(ev.created_at as string | Date)}
                     </p>
                   </li>
                 ))
