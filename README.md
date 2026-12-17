@@ -60,7 +60,7 @@ Stable preview IDs always seeded into the factory batch (even if the random batc
 - `NB-12SAMPLEMYB` / `NB-22SAMPLEMYB` / `NB-22MEXBBF2F`
 - Legacy `VP-22SAMPLEMYA` / `VP-22SAMPLEMYB` / `VP-22MEXBBF2F` still resolve
 
-Retired registered demos (`NB-22EXPIRED01`, `NB-22ORIGCOV01`, `NB-22REPLACE01`) are **deleted on seed** and are no longer created.
+`NB-22EXPIRED01`, `NB-22ORIGCOV01`, and `NB-22REPLACE01` are **real production factory IDs** (in Lauren’s supplier CSV). They stay in `batch-2026-01` as normal unregistered Blue / EPP paddles — seed must never delete them. Expired / replacement **QA scenarios** use separate `…QA…` IDs instead.
 
 Manual QA paddles live in batch `batch-qa-manual` (not factory inventory / not counted on the staff REGISTERED card). IDs use a readable `…QA…` body, e.g. `NB-1QAUNREGGY`. See the project checklist `docs/dummy-paddle-qa-checklist.md` for scenarios and expected results.
 

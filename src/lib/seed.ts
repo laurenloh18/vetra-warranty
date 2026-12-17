@@ -26,7 +26,7 @@ import {
   QA_TESTER_NAME,
   QA_TESTER_PASSWORD,
   QA_UNAUTHORIZED_RETAILER_NAME,
-  RETIRED_DEMO_PADDLE_IDS,
+  FACTORY_CSV_MUST_EXIST_IDS,
 } from "./types";
 
 const GREY_BATCH_COUNT = 1000;
@@ -102,6 +102,10 @@ type SeedQuery = <T = Record<string, unknown>>(
  * Idempotent top-up: never deletes existing paddles, demos, or registrations.
  * If a prior boot created the batch row but timed out mid-insert, later boots
  * finish the missing IDs instead of skipping forever.
+ *
+ * Counts toward 1000/1000 use **factory batch only** (QA `batch-qa-manual`
+ * must not mask missing production rows). Global NB-1/NB-2 IDs still block
+ * collisions when generating new IDs.
  */
 async function ensureFactoryBatchTopUp(query: SeedQuery): Promise<void> {
   await query(
@@ -114,17 +118,23 @@ async function ensureFactoryBatchTopUp(query: SeedQuery): Promise<void> {
     ],
   );
 
-  // Load all Nebula colour IDs (any batch) so generated IDs never collide on PK.
-  const existing = await query<{ id: string }>(
+  // All Nebula IDs (any batch) — collision guard for newly generated IDs.
+  const existingAny = await query<{ id: string }>(
     `select id from paddles where id like 'NB-1%' or id like 'NB-2%'`,
   );
-  const alreadyPresent = new Set(existing.map((row) => row.id));
+  const alreadyPresent = new Set(existingAny.map((row) => row.id));
 
+  // Production totals: factory batch only (never count QA paddles here).
+  const factoryExisting = await query<{ id: string }>(
+    `select id from paddles
+     where batch_id = $1 and (id like 'NB-1%' or id like 'NB-2%')`,
+    [FIRST_BATCH_ID],
+  );
   const greyIds = new Set<string>(
-    [...alreadyPresent].filter((id) => id.startsWith("NB-1")),
+    factoryExisting.map((row) => row.id).filter((id) => id.startsWith("NB-1")),
   );
   const blueIds = new Set<string>(
-    [...alreadyPresent].filter((id) => id.startsWith("NB-2")),
+    factoryExisting.map((row) => row.id).filter((id) => id.startsWith("NB-2")),
   );
 
   // Preview demos count toward the 1000-per-colour totals (same as original seed).
@@ -134,10 +144,14 @@ async function ensureFactoryBatchTopUp(query: SeedQuery): Promise<void> {
   }
 
   while (greyIds.size < GREY_BATCH_COUNT) {
-    greyIds.add(createPaddleId("grey"));
+    const id = createPaddleId("grey");
+    if (alreadyPresent.has(id) || greyIds.has(id)) continue;
+    greyIds.add(id);
   }
   while (blueIds.size < BLUE_BATCH_COUNT) {
-    blueIds.add(createPaddleId("blue"));
+    const id = createPaddleId("blue");
+    if (alreadyPresent.has(id) || blueIds.has(id)) continue;
+    blueIds.add(id);
   }
 
   const rows: Array<{
@@ -193,33 +207,54 @@ async function ensureFactoryBatchTopUp(query: SeedQuery): Promise<void> {
   }
 }
 
-/** Drop retired registered demos + related rows only (never factory inventory). */
-async function removeRetiredDemoPaddles(query: SeedQuery): Promise<void> {
-  const ids = [...RETIRED_DEMO_PADDLE_IDS];
-  if (ids.length === 0) return;
+/**
+ * Restore production CSV IDs that were wrongly deleted as “retired demos”.
+ * Inserts only these exact IDs into `batch-2026-01` as unregistered Blue/EPP.
+ * Does not regenerate or rewrite any other factory IDs.
+ * Must run before factory top-up so a shortage is not filled with new random IDs.
+ */
+async function ensureFactoryCsvMustExistIds(query: SeedQuery): Promise<void> {
+  await query(
+    `insert into paddle_batches (id, label, size) values ($1, $2, $3)
+     on conflict (id) do nothing`,
+    [
+      FIRST_BATCH_ID,
+      "Project Nebula — 1000 Grey (MPP) + 1000 Blue (EPP)",
+      FIRST_BATCH_SIZE,
+    ],
+  );
 
-  await query(
-    `update paddles set replaces_paddle_id = null
-     where replaces_paddle_id = any($1::text[]) or id = any($1::text[])`,
-    [ids],
-  );
-  await query(`delete from claims where paddle_id = any($1::text[])`, [ids]);
-  await query(`delete from registrations where paddle_id = any($1::text[])`, [
-    ids,
-  ]);
-  await query(
-    `delete from registration_attempts where paddle_id = any($1::text[])`,
-    [ids],
-  );
-  await query(
-    `delete from ownership_codes where paddle_id = any($1::text[])`,
-    [ids],
-  );
-  await query(
-    `delete from paddle_events where paddle_id = any($1::text[])`,
-    [ids],
-  );
-  await query(`delete from paddles where id = any($1::text[])`, [ids]);
+  for (const id of FACTORY_CSV_MUST_EXIST_IDS) {
+    await query(
+      `insert into paddles (id, batch_id, product, colour, core, status, replaces_paddle_id)
+       values ($1, $2, $3, $4, $5, 'unregistered', null)
+       on conflict (id) do update
+         set batch_id = excluded.batch_id,
+             product = excluded.product,
+             colour = excluded.colour,
+             core = excluded.core,
+             status = 'unregistered',
+             replaces_paddle_id = null`,
+      [
+        id,
+        FIRST_BATCH_ID,
+        NEBULA_PRODUCT,
+        BLUE_VARIANT.colour,
+        BLUE_VARIANT.core,
+      ],
+    );
+    // Strip any leftover demo registration/claim state — these are production
+    // NFC IDs and must stay unregistered factory rows, not demo fixtures.
+    await query(`delete from claims where paddle_id = $1`, [id]);
+    await query(`delete from registrations where paddle_id = $1`, [id]);
+    await query(`delete from registration_attempts where paddle_id = $1`, [
+      id,
+    ]);
+    await query(
+      `delete from ownership_codes where paddle_id = $1`,
+      [id],
+    );
+  }
 }
 
 async function ensureUnauthorizedQaRetailer(query: SeedQuery): Promise<void> {
@@ -555,6 +590,8 @@ export async function ensureSeeded(): Promise<void> {
     }
   }
 
+  // Exact CSV production IDs first — never let top-up invent replacements.
+  await ensureFactoryCsvMustExistIds(query);
   await ensureFactoryBatchTopUp(query);
 
   // Always ensure stable preview demo IDs exist with correct Nebula catalogue fields.
@@ -599,7 +636,7 @@ export async function ensureSeeded(): Promise<void> {
     );
   }
 
-  await removeRetiredDemoPaddles(query);
+  // QA fixtures only — never delete or rewrite factory-batch IDs here.
   await ensureQaManualPaddles(query);
 }
 
