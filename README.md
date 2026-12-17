@@ -31,7 +31,7 @@ Open [http://127.0.0.1:3000](http://127.0.0.1:3000).
 On first boot the app:
 
 1. Applies `migrations/*.sql` (PGlite locally)
-2. Seeds Malaysia retailers (+ Vetra Official Online) from `data/seed/retailers.json`
+2. Seeds Malaysia retailers (+ Vetra Official Website) from `data/seed/retailers.json`
 3. Optionally creates a staff user **only** when bootstrap env vars are set (no password is baked into the app)
 4. Generates the first factory batch of **2,000** unique paddle IDs
 

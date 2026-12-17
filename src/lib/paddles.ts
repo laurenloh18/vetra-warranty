@@ -110,26 +110,25 @@ export async function registerPaddle(
   });
 
   if (!retailer.authorized) {
-    await sql(
-      `insert into registration_attempts
-       (paddle_id, country, retailer_name, purchase_date, customer_email, reason)
-       values ($1, $2, $3, $4, $5, $6)`,
-      [
-        paddleId,
-        input.country,
-        retailer.name,
-        input.purchaseDate,
-        input.customerEmail,
-        "unauthorized_retailer",
-      ],
-    );
+    await recordRegistrationAttempt({
+      paddleId,
+      country: input.country,
+      retailerName: retailer.name,
+      purchaseDate: input.purchaseDate,
+      customerName: input.customerName,
+      customerEmail: input.customerEmail,
+      reason: "unauthorized_retailer",
+      receiptFilename: input.receiptFilename,
+      receiptMime: input.receiptMime,
+      receiptData: input.receiptData,
+    });
     await sql(
       `insert into paddle_events (paddle_id, event_type, detail)
        values ($1, $2, $3)`,
       [
         paddleId,
         "registration_blocked",
-        `Unauthorized retailer: ${retailer.name}`,
+        `Unauthorized retailer: ${retailer.name} · ${input.customerName} <${input.customerEmail}>`,
       ],
     );
     if (paddle.status === "unregistered" || paddle.status === "pending") {
@@ -147,26 +146,25 @@ export async function registerPaddle(
   }
 
   if (existing) {
-    await sql(
-      `insert into registration_attempts
-       (paddle_id, country, retailer_name, purchase_date, customer_email, reason)
-       values ($1, $2, $3, $4, $5, $6)`,
-      [
-        paddleId,
-        input.country,
-        retailer.name,
-        input.purchaseDate,
-        input.customerEmail,
-        "duplicate_registration_attempt",
-      ],
-    );
+    await recordRegistrationAttempt({
+      paddleId,
+      country: input.country,
+      retailerName: retailer.name,
+      purchaseDate: input.purchaseDate,
+      customerName: input.customerName,
+      customerEmail: input.customerEmail,
+      reason: "duplicate_registration_attempt",
+      receiptFilename: input.receiptFilename,
+      receiptMime: input.receiptMime,
+      receiptData: input.receiptData,
+    });
     await sql(
       `insert into paddle_events (paddle_id, event_type, detail)
        values ($1, $2, $3)`,
       [
         paddleId,
         "duplicate_registration_attempt",
-        input.customerEmail,
+        `${input.customerName} <${input.customerEmail}>`,
       ],
     );
     await sql(`update paddles set status = 'flagged' where id = $1`, [
@@ -199,26 +197,25 @@ export async function registerPaddle(
   );
 
   if (!ownership) {
-    await sql(
-      `insert into registration_attempts
-       (paddle_id, country, retailer_name, purchase_date, customer_email, reason)
-       values ($1, $2, $3, $4, $5, $6)`,
-      [
-        paddleId,
-        input.country,
-        retailer.name,
-        input.purchaseDate,
-        input.customerEmail,
-        "missing_ownership_verification",
-      ],
-    );
+    await recordRegistrationAttempt({
+      paddleId,
+      country: input.country,
+      retailerName: retailer.name,
+      purchaseDate: input.purchaseDate,
+      customerName: input.customerName,
+      customerEmail: input.customerEmail,
+      reason: "missing_ownership_verification",
+      receiptFilename: input.receiptFilename,
+      receiptMime: input.receiptMime,
+      receiptData: input.receiptData,
+    });
     await sql(
       `insert into paddle_events (paddle_id, event_type, detail)
        values ($1, $2, $3)`,
       [
         paddleId,
         "registration_blocked",
-        "Registration blocked — ownership verification missing",
+        `Registration blocked — ownership verification missing · ${input.customerName} <${input.customerEmail}>`,
       ],
     );
     if (paddle.status === "unregistered" || paddle.status === "pending") {
@@ -411,17 +408,92 @@ export async function listFlaggedPaddles(): Promise<
     id: string;
     status: string;
     flags: string[] | null;
+    customer_name: string | null;
     customer_email: string | null;
+    attempt_reason: string | null;
     created_at: string | Date;
   }>
 > {
   return sql(
-    `select p.id, p.status, r.flags, r.customer_email, p.created_at
+    `select p.id,
+            p.status,
+            r.flags,
+            coalesce(r.customer_name, a.customer_name) as customer_name,
+            coalesce(r.customer_email, a.customer_email) as customer_email,
+            a.reason as attempt_reason,
+            p.created_at
      from paddles p
      left join registrations r on r.paddle_id = p.id
+     left join lateral (
+       select customer_name, customer_email, reason
+       from registration_attempts
+       where paddle_id = p.id
+       order by created_at desc
+       limit 1
+     ) a on true
      where p.status = 'flagged'
      order by p.created_at desc
      limit 100`,
+  );
+}
+
+export type RegistrationAttemptRow = {
+  id: number;
+  paddle_id: string;
+  country: string | null;
+  retailer_name: string | null;
+  purchase_date: string | Date | null;
+  customer_name: string | null;
+  customer_email: string | null;
+  reason: string;
+  receipt_filename: string | null;
+  created_at: string | Date;
+};
+
+async function recordRegistrationAttempt(opts: {
+  paddleId: string;
+  country: string;
+  retailerName: string;
+  purchaseDate: string;
+  customerName: string;
+  customerEmail: string;
+  reason: string;
+  receiptFilename: string;
+  receiptMime: string;
+  receiptData: Buffer;
+}): Promise<void> {
+  await sql(
+    `insert into registration_attempts
+       (paddle_id, country, retailer_name, purchase_date,
+        customer_name, customer_email, reason,
+        receipt_filename, receipt_mime, receipt_data)
+     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+    [
+      opts.paddleId,
+      opts.country,
+      opts.retailerName,
+      opts.purchaseDate,
+      opts.customerName,
+      opts.customerEmail,
+      opts.reason,
+      opts.receiptFilename,
+      opts.receiptMime,
+      Uint8Array.from(opts.receiptData),
+    ],
+  );
+}
+
+export async function listRegistrationAttempts(
+  paddleId: string,
+): Promise<RegistrationAttemptRow[]> {
+  return sql<RegistrationAttemptRow>(
+    `select id, paddle_id, country, retailer_name, purchase_date,
+            customer_name, customer_email, reason, receipt_filename, created_at
+     from registration_attempts
+     where paddle_id = $1
+     order by created_at desc
+     limit 50`,
+    [paddleId.toUpperCase()],
   );
 }
 
@@ -921,5 +993,18 @@ export async function getReceipt(paddleId: string) {
   }>(
     `select receipt_filename, receipt_mime, receipt_data from registrations where paddle_id = $1`,
     [paddleId.toUpperCase()],
+  );
+}
+
+export async function getRegistrationAttemptReceipt(attemptId: number) {
+  return sqlOne<{
+    receipt_filename: string | null;
+    receipt_mime: string | null;
+    receipt_data: Buffer | Uint8Array | null;
+  }>(
+    `select receipt_filename, receipt_mime, receipt_data
+     from registration_attempts
+     where id = $1`,
+    [attemptId],
   );
 }

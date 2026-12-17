@@ -9,6 +9,7 @@ import {
   getPaddleEvents,
   getRegistration,
   getReplacementForOriginal,
+  listRegistrationAttempts,
   searchPaddles,
 } from "@/lib/paddles";
 import { paddleProductLabel } from "@/lib/product";
@@ -62,10 +63,11 @@ export default async function StaffPaddlePage({ params }: Props) {
     );
   }
 
-  const [registration, events, linkedReplacement] = await Promise.all([
+  const [registration, events, linkedReplacement, attempts] = await Promise.all([
     getRegistration(paddle.id),
     getPaddleEvents(paddle.id),
     getReplacementForOriginal(paddle.id),
+    listRegistrationAttempts(paddle.id),
   ]);
   const active =
     registration &&
@@ -197,12 +199,61 @@ export default async function StaffPaddlePage({ params }: Props) {
                 ) : null}
               </dl>
             ) : (
-              <p className="mt-4 text-muted">Not registered yet.</p>
+              <p className="mt-4 text-muted">
+                Not registered yet.
+                {attempts.length > 0
+                  ? " See registration attempts below for who tried."
+                  : ""}
+              </p>
             )}
             <div className="mt-6">
               <StaffPaddleActions paddleId={paddle.id} status={paddle.status} />
             </div>
           </section>
+
+          {attempts.length > 0 ? (
+            <section className="surface rounded-3xl p-6 lg:col-span-2">
+              <h2 className="font-display text-2xl">Registration attempts</h2>
+              <p className="mt-2 text-sm text-muted">
+                Blocked or flagged tries (unauthorized retailer, duplicate, etc.).
+              </p>
+              <ul className="mt-4 space-y-4 text-sm">
+                {attempts.map((a) => (
+                  <li
+                    key={a.id}
+                    className="rounded-2xl border border-line bg-white/40 px-4 py-3"
+                  >
+                    <p className="font-semibold capitalize">
+                      {a.reason.replace(/_/g, " ")}
+                    </p>
+                    <p className="mt-1">
+                      {a.customer_name || "—"}
+                      {a.customer_email ? ` · ${a.customer_email}` : ""}
+                    </p>
+                    <p className="text-muted">
+                      {a.retailer_name || "—"}
+                      {a.purchase_date
+                        ? ` · purchase ${formatDisplayDate(a.purchase_date)}`
+                        : ""}
+                      {` · ${formatDisplayDate(a.created_at)}`}
+                    </p>
+                    {a.receipt_filename ? (
+                      <p className="mt-2">
+                        <a
+                          className="font-semibold underline"
+                          href={`/api/staff/attempt-receipt/${a.id}`}
+                          download
+                          rel="noreferrer"
+                        >
+                          Download receipt ({a.receipt_filename})
+                        </a>
+                      </p>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
 
           <section className="surface rounded-3xl p-6">
             <h2 className="font-display text-2xl">Event log</h2>
