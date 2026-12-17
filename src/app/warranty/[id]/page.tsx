@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { AuthenticityMark } from "@/components/AuthenticityMark";
 import { ClaimForm } from "@/components/ClaimForm";
 import { CustomerShell } from "@/components/CustomerShell";
+import { ManageWarrantySignIn } from "@/components/ManageWarrantySignIn";
 import { PendingActivatePanel } from "@/components/PendingActivatePanel";
 import { UnregisteredRegisterFlow } from "@/components/UnregisteredRegisterFlow";
 import { getVerifiedCustomerSession } from "@/lib/customer-auth";
@@ -155,6 +156,10 @@ export default async function WarrantyPaddlePage({
     activated && active && !isReplacement && !hasClaim && ownsRegistration;
   const showClaimSubmitted =
     activated && !isReplacement && hasClaim && ownsRegistration;
+  // Logged-out or non-owner on an already-registered paddle: offer sign-in
+  // so the real owner can manage from another device (WN-21).
+  const showManageSignIn =
+    activated && !revoked && !isReplacement && !ownsRegistration;
 
   const ctaHref = revoked
     ? undefined
@@ -164,7 +169,9 @@ export default async function WarrantyPaddlePage({
         ? "#claim"
         : showClaimSubmitted
           ? "#claim"
-          : undefined;
+          : showManageSignIn
+            ? "#manage"
+            : undefined;
 
   const ctaLabel = revoked
     ? undefined
@@ -174,7 +181,9 @@ export default async function WarrantyPaddlePage({
         ? "Submit a claim"
         : showClaimSubmitted
           ? "View claim status"
-          : undefined;
+          : showManageSignIn
+            ? "Sign in to manage this warranty"
+            : undefined;
 
   const customerInfo = customer
     ? { id: customer.id, email: customer.email, name: customer.name }
@@ -327,6 +336,21 @@ export default async function WarrantyPaddlePage({
                 </p>
               ) : null}
             </section>
+
+            {showManageSignIn ? (
+              <section id="manage" className="scan-panel anim-rise-late">
+                <h2 className="font-display scan-panel__title">
+                  Manage this warranty
+                </h2>
+                <p className="scan-panel__lede">
+                  Sign in with the Vetra account used at registration to see
+                  coverage details and submit a claim. This paddle is already
+                  registered — signing in as someone else will not open a new
+                  registration.
+                </p>
+                <ManageWarrantySignIn initialCustomer={customerInfo} />
+              </section>
+            ) : null}
 
             {showClaimForm ? (
               <section id="claim" className="scan-panel anim-rise-late">
