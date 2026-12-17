@@ -24,6 +24,8 @@ export function StaffFlagResolve({
     retailerId: number | null;
     country: string;
     hasRegistration: boolean;
+    /** Retailer the customer picked on the blocked attempt (may be unauthorized). */
+    attemptedRetailerName?: string | null;
   };
   retailers: StaffRetailerOption[];
 }) {
@@ -82,8 +84,20 @@ export function StaffFlagResolve({
       <h3 className="font-display text-xl">Edit &amp; approve</h3>
       <p className="text-sm text-muted">
         Update customer details if needed, pick an authorized retailer, then
-        approve. This clears the flag and registers the paddle.
+        approve. This clears the flag and registers the paddle. Unauthorized
+        stores are not listed here — that is why the paddle was flagged.
       </p>
+      {initial.attemptedRetailerName ? (
+        <div className="rounded-2xl border border-line bg-white/40 px-4 py-3 text-sm">
+          <p className="text-xs font-semibold uppercase tracking-wider text-muted">
+            Customer attempted retailer
+          </p>
+          <p className="mt-1 font-semibold">{initial.attemptedRetailerName}</p>
+          <p className="mt-1 text-muted">
+            Read-only. Choose an authorized retailer below to approve.
+          </p>
+        </div>
+      ) : null}
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="field">
           <label htmlFor="staff-cust-name">Customer name</label>
