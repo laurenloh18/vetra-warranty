@@ -702,6 +702,13 @@ export async function ensureSeeded(): Promise<void> {
     }
   }
 
+  // Lauren rename: keep live retailer labels in sync without re-seeding all.
+  await query(
+    `update retailers
+     set name = 'Vetra Official Website'
+     where name = 'Vetra Official Online' and country = 'MY'`,
+  );
+
   // Exact CSV replacements first — then top-up — then keep retired samples out.
   await ensureFactoryCsvReplacementIds(query);
   await ensureFactoryBatchTopUp(query);

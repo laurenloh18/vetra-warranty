@@ -33,7 +33,7 @@
     { "name": "Picklers Paradise Sports", "country": "MY", "city": "Sibu", "authorized": true },
     { "name": "91 Pickleball Clubhouse (Aeon Station 18)", "country": "MY", "city": "Ipoh", "authorized": true },
     { "name": "91 Pickleball Clubhouse (Kota Bahru)", "country": "MY", "city": "Kota Bharu", "authorized": true },
-    { "name": "Vetra Official Online", "country": "MY", "city": null, "authorized": true, "notes": "Direct from vetrapickleball.com" }
+    { "name": "Vetra Official Website", "country": "MY", "city": null, "authorized": true, "notes": "Direct from vetrapickleball.com" }
   ],
   "notes": "Find-a-store page currently lists Malaysia only. JP/PH/CN/US retailer rows are empty until Lauren provides them. CN covers China, Hong Kong, and Macau as one region; legacy HK/MO codes normalize to CN."
 }

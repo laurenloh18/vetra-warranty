@@ -87,8 +87,8 @@ export default async function StaffDashboardPage() {
               <thead className="border-b border-line text-xs uppercase tracking-wider text-muted">
                 <tr>
                   <th className="px-4 py-3">Paddle</th>
-                  <th className="px-4 py-3">Email</th>
-                  <th className="px-4 py-3">Flags</th>
+                  <th className="px-4 py-3">Customer</th>
+                  <th className="px-4 py-3">Reason</th>
                 </tr>
               </thead>
               <tbody>
@@ -109,9 +109,27 @@ export default async function StaffDashboardPage() {
                           {row.id}
                         </Link>
                       </td>
-                      <td className="px-4 py-3">{row.customer_email ?? "—"}</td>
                       <td className="px-4 py-3">
-                        {(row.flags ?? []).join(", ") || "—"}
+                        {row.customer_name || row.customer_email ? (
+                          <>
+                            {row.customer_name ? (
+                              <span className="font-semibold">
+                                {row.customer_name}
+                              </span>
+                            ) : null}
+                            {row.customer_name && row.customer_email
+                              ? " · "
+                              : null}
+                            {row.customer_email ?? ""}
+                          </>
+                        ) : (
+                          "—"
+                        )}
+                      </td>
+                      <td className="px-4 py-3">
+                        {(row.flags ?? []).join(", ") ||
+                          row.attempt_reason?.replace(/_/g, " ") ||
+                          "—"}
                       </td>
                     </tr>
                   ))

@@ -157,12 +157,7 @@ export function RegisterForm({
             <p className="text-sm text-warn">
               No authorized retailers for Malaysia yet. Contact Vetra.
             </p>
-          ) : (
-            <p className="text-sm text-muted">
-              Unauthorized retailers are blocked on submit and flagged for
-              staff.
-            </p>
-          )}
+          ) : null}
         </div>
         <div className="field">
           <label htmlFor="purchaseDate">Purchase date</label>
